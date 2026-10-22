@@ -11,7 +11,9 @@ import {
   Settings,
   X,
   Building2,
+  LogOut,
 } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 
 interface SidebarProps {
   open: boolean
@@ -31,6 +33,7 @@ const navigation = [
 ]
 
 export function Sidebar({ open, onClose }: SidebarProps) {
+  const { user, signOut } = useAuth()
   return (
     <aside
       className={`
@@ -80,16 +83,25 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       </nav>
 
       {/* Footer */}
-      <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/10">
-        <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-full bg-primary-700 flex items-center justify-center text-sm font-semibold">
-            H
+      <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/10 flex items-center justify-between">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-8 w-8 rounded-full bg-primary-700 flex items-center justify-center text-sm font-semibold shrink-0">
+            {user?.email ? user.email.charAt(0).toUpperCase() : 'H'}
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium truncate">Hassan</p>
-            <p className="text-xs text-primary-300 truncate">Admin</p>
+            <p className="text-sm font-medium truncate">{user?.email ?? 'Hassan'}</p>
+            <p className="text-xs text-primary-300 truncate">Owner / Admin</p>
           </div>
         </div>
+        {user && (
+          <button
+            onClick={() => signOut()}
+            title="Sign out"
+            className="p-1.5 rounded-lg text-primary-300 hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        )}
       </div>
     </aside>
   )
