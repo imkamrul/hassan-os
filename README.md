@@ -1,32 +1,101 @@
-# React + TypeScript + Vite
+# Hassan CRM
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A professional CRM application for **Hassan Construction** — a residential construction and design business in Assam, India.
 
-Currently, two official plugins are available:
+Built with React, TypeScript, Vite, and Tailwind CSS. Designed for Supabase backend integration.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## Prerequisites
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Tool    | Minimum Version | Check with         |
+|---------|-----------------|---------------------|
+| Node.js | 18+             | `node --version`   |
+| npm     | 9+              | `npm --version`    |
+| Git     | 2.x             | `git --version`    |
 
-## Expanding the Oxlint configuration
+## Quick Start
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+```bash
+# 1. Navigate to the project folder
+cd c:\HassanCRM
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+# 2. Install dependencies (already done if you cloned fresh)
+npm install
+
+# 3. Copy the environment template
+copy .env.example .env
+
+# 4. Start the development server
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The app will open at **http://localhost:5173** in your browser.
+
+## Available Scripts
+
+| Command           | What it does                                |
+|-------------------|---------------------------------------------|
+| `npm run dev`     | Start the development server (hot reload)   |
+| `npm run build`   | Type-check and build for production         |
+| `npm run preview` | Preview the production build locally        |
+| `npm run lint`    | Run the linter (oxlint)                     |
+
+## Project Structure
+
+```
+HassanCRM/
+├── public/                  # Static assets (favicon)
+├── src/
+│   ├── components/          # Reusable UI components
+│   │   ├── AppLayout.tsx    # Main layout with sidebar
+│   │   ├── Sidebar.tsx      # Desktop/mobile sidebar navigation
+│   │   ├── MobileHeader.tsx # Mobile top bar with hamburger menu
+│   │   ├── PageHeader.tsx   # Page title/description component
+│   │   └── EmptyState.tsx   # Placeholder for empty modules
+│   ├── pages/               # Route page components
+│   │   ├── DashboardPage.tsx
+│   │   ├── LeadsPage.tsx
+│   │   ├── CustomersPage.tsx
+│   │   ├── FollowUpsPage.tsx
+│   │   ├── ProjectsPage.tsx
+│   │   ├── QuotationsPage.tsx
+│   │   ├── PaymentsPage.tsx
+│   │   ├── ReportsPage.tsx
+│   │   └── SettingsPage.tsx
+│   ├── App.tsx              # Root component with routing
+│   ├── main.tsx             # Entry point
+│   └── index.css            # Tailwind CSS + custom theme
+├── .env.example             # Environment variable template
+├── index.html               # HTML shell
+├── package.json
+├── tsconfig.json
+└── vite.config.ts
+```
+
+## Technology Stack
+
+- **React 19** — UI library
+- **TypeScript 6** — Type safety
+- **Vite 8** — Build tool with hot module replacement
+- **Tailwind CSS v4** — Utility-first CSS framework
+- **React Router v7** — Client-side routing
+- **Lucide React** — Icon library
+- **Supabase** — Backend (database + auth) — *not yet connected*
+
+## Current Status
+
+✅ Application shell with responsive sidebar  
+✅ 9 navigation pages (placeholder)  
+✅ Professional forest-green construction theme  
+✅ Mobile-friendly layout  
+✅ TypeScript strict mode — zero errors  
+✅ Linter — zero warnings  
+
+🔲 Supabase integration (auth + database)  
+🔲 CRUD operations for leads, customers, projects  
+🔲 Employee accounts and role-based access  
+
+## License
+
+Private — Hassan Construction internal use.
