@@ -17,14 +17,17 @@ import { Link } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
 import { useDashboardStats, useUpcomingFollowUps } from '../hooks/useLeads'
 import { useCustomerCount } from '../hooks/useCustomers'
+import { useProjectCount } from '../hooks/useProjects'
+import { useFollowUpCounts } from '../hooks/useFollowUps'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 const quickActions = [
   { name: 'New Lead', icon: UserPlus, to: '/leads', color: 'text-blue-600' },
   { name: 'New Customer', icon: Users, to: '/customers', color: 'text-emerald-600' },
-  { name: 'New Quotation', icon: FileText, to: '/quotations', color: 'text-violet-600' },
-  { name: 'Record Payment', icon: IndianRupee, to: '/payments', color: 'text-emerald-600' },
-  { name: 'View Reports', icon: TrendingUp, to: '/reports', color: 'text-amber-600' },
+  { name: 'New Project', icon: FolderKanban, to: '/projects', color: 'text-violet-600' },
+  { name: 'Add Follow-up', icon: CalendarClock, to: '/follow-ups', color: 'text-amber-600' },
+  { name: 'New Quotation', icon: FileText, to: '/quotations', color: 'text-gray-500' },
+  { name: 'Record Payment', icon: IndianRupee, to: '/payments', color: 'text-gray-500' },
 ]
 
 function formatDate(d: string | null): string {
@@ -46,6 +49,16 @@ export function DashboardPage() {
   const { stats, loading: statsLoading } = useDashboardStats()
   const { followUps, loading: followUpsLoading } = useUpcomingFollowUps()
   const { count: customerCount, loading: customerLoading } = useCustomerCount()
+  const { counts: projectCounts, loading: projectLoading } = useProjectCount()
+  const { counts: followUpCounts, loading: followUpCountsLoading } = useFollowUpCounts()
+
+  const pendingCountDisplay = followUpCountsLoading
+    ? '...'
+    : isSupabaseConfigured && followUpCounts
+    ? String(followUpCounts.totalPending)
+    : stats && stats.pendingFollowUps !== undefined
+    ? String(stats.pendingFollowUps)
+    : '—'
 
   const statCards = [
     {
@@ -64,14 +77,14 @@ export function DashboardPage() {
     },
     {
       name: 'Running Projects',
-      value: '—',
+      value: projectLoading ? '...' : isSupabaseConfigured && projectCounts ? String(projectCounts.active) : '—',
       icon: FolderKanban,
       to: '/projects',
       color: 'bg-violet-50 text-violet-600',
     },
     {
       name: 'Pending Follow-ups',
-      value: statsLoading ? '...' : isSupabaseConfigured && stats ? String(stats.pendingFollowUps) : '—',
+      value: pendingCountDisplay,
       icon: CalendarClock,
       to: '/follow-ups',
       color: 'bg-amber-50 text-amber-600',
