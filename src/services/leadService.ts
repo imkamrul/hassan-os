@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type { Lead, LeadInsert, LeadUpdate } from '../types/lead'
+import type { PostgrestError } from '@supabase/supabase-js'
 
 /** Standard result wrapper for all service calls */
 export interface ServiceResult<T> {
@@ -11,6 +12,39 @@ function notConfigured<T>(fallback: T | null = null): ServiceResult<T> {
   return {
     data: fallback,
     error: 'Supabase is not configured. Add your credentials to the .env file and restart the app.',
+  }
+}
+
+/**
+ * Sanitizes PostgreSQL / PostgREST errors before surfacing them in UI states.
+ * Prevents exposing internal schema structures, column names, or raw constraint strings.
+ * Logs structured diagnostic information in development environments without leaking PII or secrets.
+ */
+function sanitizeError(error: PostgrestError | { code?: string; message?: string } | null, actionContext: string): string {
+  if (!error) return 'An unexpected error occurred. Please try again.'
+
+  if (import.meta.env.DEV) {
+    console.warn(`[LeadService Diagnostic] Action: ${actionContext}`, {
+      code: error.code,
+      message: error.message,
+    })
+  }
+
+  // Handle standard PostgreSQL error codes
+  switch (error.code) {
+    case '23505': // unique_violation
+      return 'A record with these details already exists.'
+    case '23514': // check_violation
+      return 'The information entered does not meet validation rules. Please review the form fields.'
+    case '23503': // foreign_key_violation
+      return 'Unable to link record: referenced account was not found.'
+    case '42501': // insufficient_privilege / RLS violation
+      return 'Permission denied: you are not authorized to perform this operation.'
+    case 'PGRST116': // JSON single row error (not found)
+      return 'The requested lead record could not be found.'
+    default:
+      // Generic user-facing messages based on context without echoing error.message
+      return `Unable to ${actionContext}. Please check your connection and try again.`
   }
 }
 
@@ -39,7 +73,9 @@ export async function fetchLeads(filters?: {
 
   const { data, error } = await query
 
-  if (error) return { data: null, error: error.message }
+  if (error) {
+    return { data: null, error: sanitizeError(error, 'load leads') }
+  }
   return { data: data as Lead[], error: null }
 }
 
@@ -55,7 +91,9 @@ export async function fetchLeadById(id: string): Promise<ServiceResult<Lead>> {
     .eq('id', id)
     .single()
 
-  if (error) return { data: null, error: error.message }
+  if (error) {
+    return { data: null, error: sanitizeError(error, 'load lead details') }
+  }
   return { data: data as Lead, error: null }
 }
 
@@ -75,10 +113,7 @@ export async function createLead(lead: LeadInsert): Promise<ServiceResult<Lead>>
     .single()
 
   if (error) {
-    if (error.code === '23505') {
-      return { data: null, error: 'A lead with this information already exists.' }
-    }
-    return { data: null, error: error.message }
+    return { data: null, error: sanitizeError(error, 'create lead') }
   }
   return { data: data as Lead, error: null }
 }
@@ -96,7 +131,9 @@ export async function updateLead(id: string, updates: LeadUpdate): Promise<Servi
     .select()
     .single()
 
-  if (error) return { data: null, error: error.message }
+  if (error) {
+    return { data: null, error: sanitizeError(error, 'update lead') }
+  }
   return { data: data as Lead, error: null }
 }
 
@@ -111,7 +148,9 @@ export async function deleteLead(id: string): Promise<ServiceResult<null>> {
     .delete()
     .eq('id', id)
 
-  if (error) return { data: null, error: error.message }
+  if (error) {
+    return { data: null, error: sanitizeError(error, 'delete lead') }
+  }
   return { data: null, error: null }
 }
 
@@ -147,7 +186,9 @@ export async function fetchDashboardStats(): Promise<ServiceResult<DashboardStat
   ])
 
   const err = totalRes.error || followUpRes.error || wonRes.error || lostRes.error
-  if (err) return { data: null, error: err.message }
+  if (err) {
+    return { data: null, error: sanitizeError(err, 'load dashboard statistics') }
+  }
 
   return {
     data: {
@@ -174,6 +215,8 @@ export async function fetchUpcomingFollowUps(): Promise<ServiceResult<Lead[]>> {
     .order('follow_up_date', { ascending: true })
     .limit(10)
 
-  if (error) return { data: null, error: error.message }
+  if (error) {
+    return { data: null, error: sanitizeError(error, 'load upcoming follow-ups') }
+  }
   return { data: data as Lead[], error: null }
 }
