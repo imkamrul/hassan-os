@@ -1,7 +1,7 @@
 import {
   Phone, Mail, MapPin, Calendar, IndianRupee,
   FileText, Tag, ArrowLeft, Edit, Trash2, Clock,
-  CheckCircle2, XCircle, AlertTriangle,
+  CheckCircle2, XCircle, AlertTriangle, UserCheck, Check,
 } from 'lucide-react'
 import type { Lead } from '../types/lead'
 
@@ -10,6 +10,9 @@ interface LeadDetailProps {
   onEdit: () => void
   onDelete: () => void
   onBack: () => void
+  onConvert?: () => void
+  isConverted?: boolean
+  converting?: boolean
   deleting: boolean
 }
 
@@ -45,7 +48,9 @@ function isOverdue(d: string | null): boolean {
   return new Date(d) < new Date(new Date().toDateString())
 }
 
-export function LeadDetail({ lead, onEdit, onDelete, onBack, deleting }: LeadDetailProps) {
+export function LeadDetail({
+  lead, onEdit, onDelete, onBack, onConvert, isConverted, converting, deleting,
+}: LeadDetailProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -60,12 +65,31 @@ export function LeadDetail({ lead, onEdit, onDelete, onBack, deleting }: LeadDet
           </button>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">{lead.name}</h1>
-            <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusColor(lead.status)}`}>
-              {lead.status}
-            </span>
+            <div className="flex items-center gap-2 mt-1">
+              <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusColor(lead.status)}`}>
+                {lead.status}
+              </span>
+              {isConverted && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary-100 text-primary-800">
+                  <Check className="h-3 w-3" /> Converted Customer
+                </span>
+              )}
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {onConvert && !isConverted && lead.status !== 'Lost' && (
+            <button
+              onClick={onConvert}
+              disabled={converting}
+              className="px-3.5 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              title="Convert this lead into an official Hassan Construction customer"
+            >
+              <UserCheck className="h-4 w-4" />
+              {converting ? 'Converting...' : 'Convert to Customer'}
+            </button>
+          )}
+
           <button
             onClick={onEdit}
             className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors inline-flex items-center gap-1.5"

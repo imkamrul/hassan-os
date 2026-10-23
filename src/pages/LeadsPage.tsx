@@ -1,7 +1,7 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   UserPlus, Search, Filter, Eye, Edit, Trash2,
-  Phone, Calendar, Loader2, AlertCircle, ChevronDown,
+  Phone, Calendar, Loader2, AlertCircle, ChevronDown, CheckCircle2,
 } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
@@ -11,6 +11,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useLeads, useLeadMutations } from '../hooks/useLeads'
 import { LEAD_STATUSES } from '../types/lead'
 import { isSupabaseConfigured } from '../lib/supabase'
+import { convertLeadToCustomer, getCustomerBySourceLeadId } from '../services/customerService'
 import type { Lead, LeadInsert, LeadUpdate } from '../types/lead'
 
 type View = 'list' | 'add' | 'edit' | 'detail'
@@ -45,6 +46,10 @@ export function LeadsPage() {
   const [view, setView] = useState<View>('list')
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null)
+  const [convertTarget, setConvertTarget] = useState<Lead | null>(null)
+  const [isConverted, setIsConverted] = useState(false)
+  const [converting, setConverting] = useState(false)
+  const [convertSuccessMsg, setConvertSuccessMsg] = useState<string | null>(null)
 
   // Filters
   const [search, setSearch] = useState('')
@@ -71,6 +76,15 @@ export function LeadsPage() {
   })
   const { create, update, remove, saving, error: mutationError, clearError } = useLeadMutations()
 
+  // Check if selected lead was converted
+  useEffect(() => {
+    if (selectedLead && view === 'detail') {
+      getCustomerBySourceLeadId(selectedLead.id).then((cust) => {
+        setIsConverted(Boolean(cust))
+      })
+    }
+  }, [selectedLead, view])
+
   // Handlers
   async function handleSave(data: LeadInsert | LeadUpdate): Promise<boolean> {
     if (view === 'add') {
@@ -92,6 +106,25 @@ export function LeadsPage() {
       return false
     }
     return false
+  }
+
+  async function handleConvertConfirm() {
+    if (!convertTarget) return
+    setConverting(true)
+    const res = await convertLeadToCustomer(convertTarget)
+    setConverting(false)
+    setConvertTarget(null)
+    if (res.error) {
+      alert(res.error)
+    } else {
+      setIsConverted(true)
+      setConvertSuccessMsg(`Lead "${convertTarget.name}" successfully converted to customer! Status updated to Won.`)
+      // Reload leads so updated Won status reflects
+      reload()
+      if (selectedLead && selectedLead.id === convertTarget.id) {
+        setSelectedLead({ ...selectedLead, status: 'Won' })
+      }
+    }
   }
 
   async function handleDelete() {
@@ -173,11 +206,21 @@ export function LeadsPage() {
   if (view === 'detail' && selectedLead) {
     return (
       <>
+        {convertSuccessMsg && (
+          <div className="flex items-start gap-2 p-4 mb-4 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
+            <span>{convertSuccessMsg}</span>
+          </div>
+        )}
+
         <LeadDetail
           lead={selectedLead}
           onEdit={() => openEdit()}
           onDelete={() => setDeleteTarget(selectedLead)}
           onBack={goToList}
+          onConvert={() => setConvertTarget(selectedLead)}
+          isConverted={isConverted}
+          converting={converting}
           deleting={saving}
         />
         <ConfirmDialog
@@ -189,6 +232,15 @@ export function LeadsPage() {
           loading={saving}
           onConfirm={handleDelete}
           onCancel={() => setDeleteTarget(null)}
+        />
+        <ConfirmDialog
+          open={Boolean(convertTarget)}
+          title="Convert Lead to Customer"
+          message={`Are you sure you want to convert "${convertTarget?.name}" to an official Customer? This will create a Customer profile linked to this lead and mark the lead status as Won.`}
+          confirmLabel="Convert to Customer"
+          loading={converting}
+          onConfirm={handleConvertConfirm}
+          onCancel={() => setConvertTarget(null)}
         />
       </>
     )

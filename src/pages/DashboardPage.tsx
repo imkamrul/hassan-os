@@ -1,5 +1,6 @@
 import {
   UserPlus,
+  Users,
   FolderKanban,
   CalendarClock,
   TrendingUp,
@@ -15,10 +16,12 @@ import {
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
 import { useDashboardStats, useUpcomingFollowUps } from '../hooks/useLeads'
+import { useCustomerCount } from '../hooks/useCustomers'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 const quickActions = [
   { name: 'New Lead', icon: UserPlus, to: '/leads', color: 'text-blue-600' },
+  { name: 'New Customer', icon: Users, to: '/customers', color: 'text-emerald-600' },
   { name: 'New Quotation', icon: FileText, to: '/quotations', color: 'text-violet-600' },
   { name: 'Record Payment', icon: IndianRupee, to: '/payments', color: 'text-emerald-600' },
   { name: 'View Reports', icon: TrendingUp, to: '/reports', color: 'text-amber-600' },
@@ -42,6 +45,7 @@ function isToday(d: string | null): boolean {
 export function DashboardPage() {
   const { stats, loading: statsLoading } = useDashboardStats()
   const { followUps, loading: followUpsLoading } = useUpcomingFollowUps()
+  const { count: customerCount, loading: customerLoading } = useCustomerCount()
 
   const statCards = [
     {
@@ -52,10 +56,10 @@ export function DashboardPage() {
       color: 'bg-blue-50 text-blue-600',
     },
     {
-      name: 'Won Leads',
-      value: statsLoading ? '...' : isSupabaseConfigured && stats ? String(stats.wonLeads) : '—',
-      icon: CheckCircle2,
-      to: '/leads',
+      name: 'Active Customers',
+      value: customerLoading ? '...' : isSupabaseConfigured && customerCount !== null ? String(customerCount) : '—',
+      icon: Users,
+      to: '/customers',
       color: 'bg-emerald-50 text-emerald-600',
     },
     {
