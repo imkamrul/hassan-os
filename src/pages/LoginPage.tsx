@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Building2, Lock, Mail, AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 export function LoginPage() {
