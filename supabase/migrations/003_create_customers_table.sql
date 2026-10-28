@@ -13,6 +13,15 @@
 -- Ensure pgcrypto is enabled
 create extension if not exists "pgcrypto";
 
+-- Ensure timestamp trigger function exists
+create or replace function public.set_updated_at()
+returns trigger as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$ language plpgsql;
+
 -- -------------------------------------------------------
 -- 1. Create the customers table
 -- -------------------------------------------------------
@@ -68,20 +77,38 @@ create policy "Users can view own customers"
   to authenticated
   using (auth.uid() = user_id);
 
--- INSERT
+-- INSERT (with cross-tenant source_lead_id protection)
 create policy "Users can insert own customers"
   on public.customers
   for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and (
+      source_lead_id is null
+      or exists (
+        select 1 from public.leads l
+        where l.id = source_lead_id and l.user_id = auth.uid()
+      )
+    )
+  );
 
--- UPDATE
+-- UPDATE (with cross-tenant source_lead_id protection)
 create policy "Users can update own customers"
   on public.customers
   for update
   to authenticated
   using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and (
+      source_lead_id is null
+      or exists (
+        select 1 from public.leads l
+        where l.id = source_lead_id and l.user_id = auth.uid()
+      )
+    )
+  );
 
 -- DELETE
 create policy "Users can delete own customers"

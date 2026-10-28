@@ -11,6 +11,15 @@
 
 create extension if not exists "pgcrypto";
 
+-- Ensure timestamp updater function exists
+create or replace function public.set_updated_at()
+returns trigger as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$ language plpgsql;
+
 create table if not exists public.projects (
   id                      uuid primary key default gen_random_uuid(),
   created_at              timestamptz not null default now(),
@@ -73,12 +82,24 @@ create policy "Users can view own projects"
 
 create policy "Users can insert own projects"
   on public.projects for insert to authenticated
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.customers c
+      where c.id = customer_id and c.user_id = auth.uid()
+    )
+  );
 
 create policy "Users can update own projects"
   on public.projects for update to authenticated
   using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.customers c
+      where c.id = customer_id and c.user_id = auth.uid()
+    )
+  );
 
 create policy "Users can delete own projects"
   on public.projects for delete to authenticated
