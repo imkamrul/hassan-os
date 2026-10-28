@@ -76,6 +76,20 @@ export interface Lead {
 
   // Outcome
   loss_reason: string | null
+
+  // Conversion Triggers & Agreement Details
+  payment_received?: boolean
+  payment_amount?: number | null
+  payment_date?: string | null
+  payment_method?: 'Cash' | 'Bank Transfer / NEFT' | 'UPI' | 'Cheque' | 'Credit/Debit Card' | 'Other' | null
+  payment_reference?: string | null
+
+  agreement_status?: 'none' | 'draft' | 'sent' | 'signed' | 'cancelled'
+  agreement_signed_date?: string | null
+  agreement_reference?: string | null
+
+  converted_customer_id?: string | null
+  converted_project_id?: string | null
 }
 
 /**

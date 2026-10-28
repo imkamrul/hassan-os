@@ -11,7 +11,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useLeads, useLeadMutations } from '../hooks/useLeads'
 import { LEAD_STATUSES } from '../types/lead'
 import { isSupabaseConfigured } from '../lib/supabase'
-import { convertLeadToCustomer, getCustomerBySourceLeadId } from '../services/customerService'
+import { getCustomerBySourceLeadId } from '../services/customerService'
+import { convertLeadToClientAndProject } from '../services/leadService'
 import type { Lead, LeadInsert, LeadUpdate } from '../types/lead'
 
 type View = 'list' | 'add' | 'edit' | 'detail'
@@ -111,18 +112,23 @@ export function LeadsPage() {
   async function handleConvertConfirm() {
     if (!convertTarget) return
     setConverting(true)
-    const res = await convertLeadToCustomer(convertTarget)
+    const res = await convertLeadToClientAndProject(convertTarget.id)
     setConverting(false)
     setConvertTarget(null)
     if (res.error) {
       alert(res.error)
     } else {
       setIsConverted(true)
-      setConvertSuccessMsg(`Lead "${convertTarget.name}" successfully converted to customer! Status updated to Won.`)
+      setConvertSuccessMsg(`Lead "${convertTarget.name}" successfully converted to Client and Construction Project! Status marked as Won.`)
       // Reload leads so updated Won status reflects
       reload()
       if (selectedLead && selectedLead.id === convertTarget.id) {
-        setSelectedLead({ ...selectedLead, status: 'Won' })
+        setSelectedLead({
+          ...selectedLead,
+          status: 'Won',
+          converted_customer_id: res.data?.customer_id,
+          converted_project_id: res.data?.project_id,
+        })
       }
     }
   }
@@ -222,6 +228,8 @@ export function LeadsPage() {
           isConverted={isConverted}
           converting={converting}
           deleting={saving}
+          convertedCustomerId={selectedLead.converted_customer_id}
+          convertedProjectId={selectedLead.converted_project_id}
         />
         <ConfirmDialog
           open={Boolean(deleteTarget)}
@@ -235,9 +243,9 @@ export function LeadsPage() {
         />
         <ConfirmDialog
           open={Boolean(convertTarget)}
-          title="Convert Lead to Customer"
-          message={`Are you sure you want to convert "${convertTarget?.name}" to an official Customer? This will create a Customer profile linked to this lead and mark the lead status as Won.`}
-          confirmLabel="Convert to Customer"
+          title="Convert Lead to Client & Project"
+          message={`Are you sure you want to convert "${convertTarget?.name}" to an official Client and create their Construction Project? This action is verified by the received payment or signed agreement.`}
+          confirmLabel="Convert to Client & Project"
           loading={converting}
           onConfirm={handleConvertConfirm}
           onCancel={() => setConvertTarget(null)}

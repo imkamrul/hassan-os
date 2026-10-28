@@ -16,6 +16,8 @@ interface FormErrors {
   phone?: string
   budget?: string
   loss_reason?: string
+  payment?: string
+  agreement?: string
 }
 
 const ACTIVE_STATUSES: LeadStatus[] = [
@@ -40,6 +42,14 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
     notes: lead.notes,
     follow_up_date: lead.follow_up_date,
     loss_reason: lead.loss_reason,
+    payment_received: lead.payment_received ?? false,
+    payment_amount: lead.payment_amount ?? null,
+    payment_date: lead.payment_date ?? null,
+    payment_method: lead.payment_method ?? null,
+    payment_reference: lead.payment_reference ?? null,
+    agreement_status: lead.agreement_status ?? 'none',
+    agreement_signed_date: lead.agreement_signed_date ?? null,
+    agreement_reference: lead.agreement_reference ?? null,
   } : {
     name: '',
     phone: '',
@@ -54,6 +64,14 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
     notes: null,
     follow_up_date: null,
     loss_reason: null,
+    payment_received: false,
+    payment_amount: null,
+    payment_date: null,
+    payment_method: null,
+    payment_reference: null,
+    agreement_status: 'none',
+    agreement_signed_date: null,
+    agreement_reference: null,
   })
 
   const [errors, setErrors] = useState<FormErrors>({})
@@ -72,6 +90,17 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
     }
     if (form.status === 'Lost' && (!form.loss_reason || form.loss_reason.trim().length === 0)) {
       errs.loss_reason = 'Please provide a reason for losing this lead.'
+    }
+    if (form.payment_received) {
+      if (!form.payment_amount || form.payment_amount <= 0) {
+        errs.payment = 'Payment amount must be greater than ₹0 when confirmed.'
+      }
+      if (!form.payment_date) {
+        errs.payment = errs.payment ? `${errs.payment} Date received is required.` : 'Date received is required.'
+      }
+    }
+    if (form.agreement_status === 'signed' && !form.agreement_signed_date) {
+      errs.agreement = 'Signing date is required when agreement is marked as signed.'
     }
     return errs
   }
@@ -290,6 +319,132 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
               {errors.loss_reason && <p className={errorClass}>{errors.loss_reason}</p>}
             </div>
           )}
+        </div>
+      </fieldset>
+
+      {/* Conversion Triggers: Payment & Agreement */}
+      <fieldset className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-4">
+        <legend className="text-base font-semibold text-gray-900 px-1">Conversion & Agreement Details</legend>
+        <p className="text-xs text-gray-500">
+          Recording a received first payment (&gt; ₹0) OR marking an agreement as signed unlocks automatic client & project creation.
+        </p>
+
+        {(errors.payment || errors.agreement) && (
+          <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg space-y-1">
+            {errors.payment && <p>• {errors.payment}</p>}
+            {errors.agreement && <p>• {errors.agreement}</p>}
+          </div>
+        )}
+
+        {/* Payment Confirmation */}
+        <div className="bg-white rounded-lg p-3 border border-gray-200 space-y-3">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.payment_received}
+              onChange={(e) => updateField('payment_received', e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300 text-primary-950 focus:ring-primary-950"
+            />
+            <span className="text-sm font-semibold text-gray-800">
+              First Payment Actually Received (Advance / Token)
+            </span>
+          </label>
+
+          {form.payment_received && (
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-gray-100">
+              <div>
+                <label className={labelClass}>Amount (₹) *</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  value={form.payment_amount ?? ''}
+                  onChange={(e) => updateField('payment_amount', e.target.value ? parseFloat(e.target.value) : null)}
+                  className={`${inputClass} font-mono`}
+                  placeholder="e.g. 50000"
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Date Received *</label>
+                <input
+                  type="date"
+                  value={form.payment_date ?? ''}
+                  onChange={(e) => updateField('payment_date', e.target.value || null)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Payment Method</label>
+                <select
+                  value={form.payment_method ?? ''}
+                  onChange={(e) => updateField('payment_method', (e.target.value || null) as any)}
+                  className={inputClass}
+                >
+                  <option value="">Select Method...</option>
+                  <option value="Bank Transfer / NEFT">Bank Transfer / NEFT</option>
+                  <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Cheque">Cheque</option>
+                  <option value="Credit/Debit Card">Credit/Debit Card</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Receipt / Ref #</label>
+                <input
+                  type="text"
+                  value={form.payment_reference ?? ''}
+                  onChange={(e) => updateField('payment_reference', e.target.value || null)}
+                  className={inputClass}
+                  placeholder="e.g. UPI-1294829"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Agreement Status */}
+        <div className="bg-white rounded-lg p-3 border border-gray-200 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className={labelClass}>Agreement Status</label>
+              <select
+                value={form.agreement_status ?? 'none'}
+                onChange={(e) => updateField('agreement_status', e.target.value as any)}
+                className={inputClass}
+              >
+                <option value="none">None / Not Initiated</option>
+                <option value="draft">Draft Prepared</option>
+                <option value="sent">Sent to Client</option>
+                <option value="signed">Signed by Both Parties</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+
+            {form.agreement_status === 'signed' && (
+              <>
+                <div>
+                  <label className={labelClass}>Signing Date *</label>
+                  <input
+                    type="date"
+                    value={form.agreement_signed_date ?? ''}
+                    onChange={(e) => updateField('agreement_signed_date', e.target.value || null)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Agreement Doc / Ref #</label>
+                  <input
+                    type="text"
+                    value={form.agreement_reference ?? ''}
+                    onChange={(e) => updateField('agreement_reference', e.target.value || null)}
+                    className={inputClass}
+                    placeholder="e.g. AGR-2026-HC01"
+                  />
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </fieldset>
 

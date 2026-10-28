@@ -220,3 +220,175 @@ export async function fetchUpcomingFollowUps(): Promise<ServiceResult<Lead[]>> {
   }
   return { data: data as Lead[], error: null }
 }
+
+// -----------------------------------------------------------
+// Convert Lead to Client & Project (Atomic RPC with Frontend Fallback)
+// -----------------------------------------------------------
+export interface ConversionResult {
+  customer_id: string
+  project_id: string
+  lead_id: string
+  status: string
+}
+
+export async function convertLeadToClientAndProject(
+  leadId: string,
+  projectName?: string,
+  projectType?: string,
+): Promise<ServiceResult<ConversionResult>> {
+  if (!isSupabaseConfigured || !supabase) return notConfigured()
+
+  // 1. Try atomic database function (RPC)
+  const { data: rpcData, error: rpcError } = await supabase.rpc('convert_lead_to_client_and_project', {
+    p_lead_id: leadId,
+    p_project_name: projectName || null,
+    p_project_type: projectType || null,
+  })
+
+  if (!rpcError && rpcData) {
+    return { data: rpcData as ConversionResult, error: null }
+  }
+
+  // If RPC is missing in development before migration is run, execute client-side orchestration fallback
+  if (rpcError && (rpcError.code === '42883' || rpcError.message.includes('function') || rpcError.code === 'PGRST202')) {
+    if (import.meta.env.DEV) {
+      console.warn('[convertLeadToClientAndProject] RPC not found, falling back to client-side transaction flow:', rpcError)
+    }
+
+    // Step A: Fetch current lead
+    const { data: lead, error: fetchErr } = await supabase
+      .from('leads')
+      .select('*')
+      .eq('id', leadId)
+      .single()
+
+    if (fetchErr || !lead) {
+      return { data: null, error: 'Could not fetch lead details for conversion.' }
+    }
+
+    // Verify condition: payment_received > 0 OR agreement_status === 'signed'
+    const isPaymentTrigger = Boolean(lead.payment_received && lead.payment_amount && lead.payment_amount > 0)
+    const isAgreementTrigger = Boolean(lead.agreement_status === 'signed' && lead.agreement_signed_date)
+
+    if (!isPaymentTrigger && !isAgreementTrigger) {
+      return {
+        data: null,
+        error: 'Cannot convert lead: Either a confirmed payment (> ₹0) or a signed agreement is required.',
+      }
+    }
+
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      return { data: null, error: 'User must be authenticated.' }
+    }
+
+    // Step B: Resolve Customer
+    let customerId = lead.converted_customer_id
+    if (!customerId) {
+      const { data: existingCust } = await supabase
+        .from('customers')
+        .select('id')
+        .eq('source_lead_id', lead.id)
+        .maybeSingle()
+
+      if (existingCust) {
+        customerId = existingCust.id
+      } else {
+        const { data: newCust, error: custErr } = await supabase
+          .from('customers')
+          .insert([{
+            user_id: user.id,
+            name: lead.name,
+            phone: lead.phone,
+            email: lead.email,
+            address: lead.address,
+            notes: lead.notes ? `Converted from Lead (${lead.id.slice(0, 8)}).\n${lead.notes}` : `Converted from Lead (${lead.id.slice(0, 8)}).`,
+            source_lead_id: lead.id,
+          }])
+          .select('id')
+          .single()
+
+        if (custErr || !newCust) {
+          return { data: null, error: sanitizeError(custErr, 'create customer profile during conversion') }
+        }
+        customerId = newCust.id
+      }
+    }
+
+    // Step C: Resolve Project
+    let projectId = lead.converted_project_id
+    if (!projectId) {
+      const { data: existingProj } = await supabase
+        .from('projects')
+        .select('id')
+        .eq('source_lead_id', lead.id)
+        .maybeSingle()
+
+      if (existingProj) {
+        projectId = existingProj.id
+      } else {
+        // Map project type
+        let derivedType: 'residential' | 'commercial' | 'renovation' | 'other' = 'other'
+        if (projectType && ['residential', 'commercial', 'renovation', 'other'].includes(projectType)) {
+          derivedType = projectType as any
+        } else if (lead.service_required === 'New House Construction') {
+          derivedType = 'residential'
+        } else if (lead.service_required === 'Commercial Construction') {
+          derivedType = 'commercial'
+        } else if (lead.service_required === 'Renovation/Remodelling' || lead.service_required === 'Interior Design') {
+          derivedType = 'renovation'
+        }
+
+        const derivedName = projectName?.trim() || `${lead.name} - ${lead.service_required}`
+        const projectCode = `PRJ-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
+        const contractVal = lead.budget_max || lead.budget_min || 0
+
+        const { data: newProj, error: projErr } = await supabase
+          .from('projects')
+          .insert([{
+            user_id: user.id,
+            name: derivedName,
+            project_code: projectCode,
+            customer_id: customerId,
+            source_lead_id: lead.id,
+            project_type: derivedType,
+            site_address: lead.address || 'Site Address Pending',
+            description: `Auto-created upon lead conversion. Service: ${lead.service_required}`,
+            contract_value: contractVal,
+            start_date: lead.expected_start_date,
+            status: 'Approved',
+            notes: lead.notes,
+          }])
+          .select('id')
+          .single()
+
+        if (projErr || !newProj) {
+          return { data: null, error: sanitizeError(projErr, 'create project during conversion') }
+        }
+        projectId = newProj.id
+      }
+    }
+
+    // Step D: Update Lead
+    await supabase
+      .from('leads')
+      .update({
+        status: 'Won',
+        converted_customer_id: customerId,
+        converted_project_id: projectId,
+      })
+      .eq('id', lead.id)
+
+    return {
+      data: {
+        customer_id: customerId,
+        project_id: projectId,
+        lead_id: lead.id,
+        status: 'Won',
+      },
+      error: null,
+    }
+  }
+
+  return { data: null, error: sanitizeError(rpcError, 'convert lead to client and project') }
+}

@@ -28,6 +28,7 @@ export interface Project {
   name: string
   project_code: string
   customer_id: string
+  source_lead_id?: string | null
 
   project_type: ProjectType
   site_address: string

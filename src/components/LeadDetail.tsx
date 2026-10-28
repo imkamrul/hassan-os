@@ -2,8 +2,10 @@ import {
   Phone, Mail, MapPin, Calendar, IndianRupee,
   FileText, Tag, ArrowLeft, Edit, Trash2, Clock,
   CheckCircle2, XCircle, AlertTriangle, UserCheck, Check,
+  CreditCard, FileSignature, Building2, ExternalLink
 } from 'lucide-react'
 import type { Lead } from '../types/lead'
+import { Link } from 'react-router-dom'
 
 interface LeadDetailProps {
   lead: Lead
@@ -14,6 +16,8 @@ interface LeadDetailProps {
   isConverted?: boolean
   converting?: boolean
   deleting: boolean
+  convertedCustomerId?: string | null
+  convertedProjectId?: string | null
 }
 
 function statusColor(status: string): string {
@@ -51,6 +55,10 @@ function isOverdue(d: string | null): boolean {
 export function LeadDetail({
   lead, onEdit, onDelete, onBack, onConvert, isConverted, converting, deleting,
 }: LeadDetailProps) {
+  const isPaymentTriggered = Boolean(lead.payment_received && lead.payment_amount && lead.payment_amount > 0)
+  const isAgreementTriggered = Boolean(lead.agreement_status === 'signed' && lead.agreement_signed_date)
+  const canConvert = isPaymentTriggered || isAgreementTriggered
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -81,12 +89,18 @@ export function LeadDetail({
           {onConvert && !isConverted && lead.status !== 'Lost' && (
             <button
               onClick={onConvert}
-              disabled={converting}
-              className="px-3.5 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50"
-              title="Convert this lead into an official Hassan Construction customer"
+              disabled={converting || !canConvert}
+              className={`px-3.5 py-2 text-sm font-medium text-white rounded-lg transition-colors inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 ${
+                canConvert ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-gray-400 cursor-not-allowed'
+              }`}
+              title={
+                canConvert
+                  ? 'Convert this lead to an official Client & Construction Project'
+                  : 'Conversion requires either a confirmed first payment (> ₹0) or a signed agreement.'
+              }
             >
               <UserCheck className="h-4 w-4" />
-              {converting ? 'Converting...' : 'Convert to Customer'}
+              {converting ? 'Converting...' : 'Convert to Client & Project'}
             </button>
           )}
 
@@ -106,6 +120,126 @@ export function LeadDetail({
             {deleting ? 'Deleting...' : 'Delete'}
           </button>
         </div>
+      </div>
+
+      {/* Conversion & Agreement Tracking Card */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+          <div className="flex items-center gap-2">
+            <FileSignature className="h-5 w-5 text-primary-800" />
+            <h2 className="text-base font-bold text-gray-900">Conversion, Payment & Agreement Status</h2>
+          </div>
+          {isConverted ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Converted to Client & Project
+            </span>
+          ) : canConvert ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+              <Clock className="h-3.5 w-3.5" /> Ready for Conversion
+            </span>
+          ) : (
+            <span className="text-xs text-gray-500">
+              Awaiting 1st Payment or Signed Agreement
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+          {/* Payment Section */}
+          <div className="bg-gray-50 rounded-lg p-4 border border-gray-200/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-semibold text-gray-900">
+                <CreditCard className="h-4 w-4 text-emerald-700" />
+                <span>First Payment Trigger</span>
+              </div>
+              <span
+                className={`text-xs font-bold px-2 py-0.5 rounded ${
+                  isPaymentTriggered ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-600'
+                }`}
+              >
+                {isPaymentTriggered ? 'Payment Received' : 'No Payment'}
+              </span>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <dt className="text-gray-400">Amount</dt>
+                <dd className="font-bold font-mono text-gray-900 text-sm mt-0.5">
+                  {lead.payment_amount ? `₹${lead.payment_amount.toLocaleString('en-IN')}` : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-400">Date Received</dt>
+                <dd className="font-medium text-gray-900 mt-0.5">{formatDate(lead.payment_date || null)}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-400">Payment Method</dt>
+                <dd className="text-gray-800 mt-0.5">{lead.payment_method || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-400">Ref / Receipt #</dt>
+                <dd className="font-mono text-gray-800 mt-0.5 truncate">{lead.payment_reference || '—'}</dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Agreement Section */}
+          <div className="bg-gray-50 rounded-lg p-4 border border-gray-200/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-semibold text-gray-900">
+                <FileSignature className="h-4 w-4 text-primary-800" />
+                <span>Agreement Trigger</span>
+              </div>
+              <span
+                className={`text-xs font-bold px-2 py-0.5 rounded capitalize ${
+                  isAgreementTriggered
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : lead.agreement_status === 'sent'
+                    ? 'bg-blue-100 text-blue-800'
+                    : lead.agreement_status === 'draft'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-gray-200 text-gray-600'
+                }`}
+              >
+                {lead.agreement_status || 'None'}
+              </span>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <dt className="text-gray-400">Signed Date</dt>
+                <dd className="font-medium text-gray-900 mt-0.5">{formatDate(lead.agreement_signed_date || null)}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-400">Agreement Ref / Doc #</dt>
+                <dd className="font-mono text-gray-800 mt-0.5 truncate">{lead.agreement_reference || '—'}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        {/* Links to resulting Client & Project if Converted */}
+        {isConverted && (
+          <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center gap-3">
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Converted Entities:</span>
+            <Link
+              to="/customers"
+              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-primary-900 bg-primary-50 rounded-lg hover:bg-primary-100 border border-primary-200 transition-colors"
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              View Client Profile
+              <ExternalLink className="h-3 w-3" />
+            </Link>
+            <Link
+              to="/projects"
+              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-blue-900 bg-blue-50 rounded-lg hover:bg-blue-100 border border-blue-200 transition-colors"
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              View Linked Project
+              <ExternalLink className="h-3 w-3" />
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
