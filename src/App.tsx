@@ -8,6 +8,7 @@ import { LeadsPage } from './pages/LeadsPage'
 import { CustomersPage } from './pages/CustomersPage'
 import { FollowUpsPage } from './pages/FollowUpsPage'
 import { ProjectsPage } from './pages/ProjectsPage'
+import { ContractorsPage } from './pages/ContractorsPage'
 import { QuotationsPage } from './pages/QuotationsPage'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -44,8 +45,9 @@ export default function App() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="leads" element={<LeadsPage />} />
             <Route path="customers" element={<CustomersPage />} />
-            <Route path="follow-ups" element={<FollowUpsPage />} />
             <Route path="projects" element={<ProjectsPage />} />
+            <Route path="contractors" element={<ContractorsPage />} />
+            <Route path="follow-ups" element={<FollowUpsPage />} />
             <Route path="quotations" element={<QuotationsPage />} />
             <Route path="payments" element={<PaymentsPage />} />
             <Route path="reports" element={<ReportsPage />} />
