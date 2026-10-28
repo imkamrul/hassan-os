@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import {
   UserPlus, Search, Filter, Eye, Edit, Trash2,
   Phone, Calendar, Loader2, AlertCircle, ChevronDown, CheckCircle2,
+  XCircle, AlertTriangle
 } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
@@ -9,7 +10,7 @@ import { LeadForm } from '../components/LeadForm'
 import { LeadDetail } from '../components/LeadDetail'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useLeads, useLeadMutations } from '../hooks/useLeads'
-import { LEAD_STATUSES } from '../types/lead'
+import { LEAD_STATUSES, LOSS_REASONS } from '../types/lead'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { getCustomerBySourceLeadId } from '../services/customerService'
 import { convertLeadToClientAndProject } from '../services/leadService'
@@ -48,6 +49,10 @@ export function LeadsPage() {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null)
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null)
+  const [lostTarget, setLostTarget] = useState<Lead | null>(null)
+  const [reopenTarget, setReopenTarget] = useState<Lead | null>(null)
+  const [lossCategory, setLossCategory] = useState<string>(LOSS_REASONS[0])
+  const [lossExplanation, setLossExplanation] = useState('')
   const [isConverted, setIsConverted] = useState(false)
   const [converting, setConverting] = useState(false)
   const [convertSuccessMsg, setConvertSuccessMsg] = useState<string | null>(null)
@@ -85,6 +90,18 @@ export function LeadsPage() {
       })
     }
   }, [selectedLead, view])
+
+  const wonLeadsCount = useMemo(() => leads.filter(l => l.status === 'Won').length, [leads])
+  const lostLeadsCount = useMemo(() => leads.filter(l => l.status === 'Lost').length, [leads])
+  const openLeadsCount = useMemo(() => leads.filter(l => l.status !== 'Won' && l.status !== 'Lost').length, [leads])
+  const closedLeadsCount = wonLeadsCount + lostLeadsCount
+  const conversionRate = closedLeadsCount > 0 ? Math.round((wonLeadsCount / closedLeadsCount) * 100) : 0
+
+  const filteredLeads = useMemo(() => {
+    if (statusFilter === 'All') return leads
+    if (statusFilter === 'Open') return leads.filter(l => l.status !== 'Won' && l.status !== 'Lost')
+    return leads.filter(l => l.status === statusFilter)
+  }, [leads, statusFilter])
 
   // Handlers
   async function handleSave(data: LeadInsert | LeadUpdate): Promise<boolean> {
@@ -126,8 +143,63 @@ export function LeadsPage() {
         setSelectedLead({
           ...selectedLead,
           status: 'Won',
+          won_date: new Date().toISOString().split('T')[0],
+          lost_date: null,
+          loss_reason: null,
           converted_customer_id: res.data?.customer_id,
           converted_project_id: res.data?.project_id,
+        })
+      }
+    }
+  }
+
+  async function handleMarkLostConfirm() {
+    if (!lostTarget) return
+    const combinedReason = lossCategory === 'Other' && lossExplanation.trim()
+      ? `Other: ${lossExplanation.trim()}`
+      : lossExplanation.trim()
+      ? `${lossCategory} - ${lossExplanation.trim()}`
+      : lossCategory
+
+    const today = new Date().toISOString().split('T')[0]
+    const updated = await update(lostTarget.id, {
+      status: 'Lost',
+      loss_reason: combinedReason,
+      lost_date: today,
+    })
+
+    if (updated) {
+      setLostTarget(null)
+      setLossExplanation('')
+      reload()
+      if (selectedLead && selectedLead.id === lostTarget.id) {
+        setSelectedLead({
+          ...selectedLead,
+          status: 'Lost',
+          loss_reason: combinedReason,
+          lost_date: today,
+        })
+      }
+    }
+  }
+
+  async function handleReopenConfirm() {
+    if (!reopenTarget) return
+    const updated = await update(reopenTarget.id, {
+      status: 'Contacted',
+      loss_reason: null,
+      lost_date: null,
+    })
+
+    if (updated) {
+      setReopenTarget(null)
+      reload()
+      if (selectedLead && selectedLead.id === reopenTarget.id) {
+        setSelectedLead({
+          ...selectedLead,
+          status: 'Contacted',
+          loss_reason: null,
+          lost_date: null,
         })
       }
     }
@@ -225,6 +297,12 @@ export function LeadsPage() {
           onDelete={() => setDeleteTarget(selectedLead)}
           onBack={goToList}
           onConvert={() => setConvertTarget(selectedLead)}
+          onMarkLost={() => {
+            setLostTarget(selectedLead)
+            setLossCategory(LOSS_REASONS[0])
+            setLossExplanation('')
+          }}
+          onReopen={() => setReopenTarget(selectedLead)}
           isConverted={isConverted}
           converting={converting}
           deleting={saving}
@@ -250,6 +328,87 @@ export function LeadsPage() {
           onConfirm={handleConvertConfirm}
           onCancel={() => setConvertTarget(null)}
         />
+        <ConfirmDialog
+          open={Boolean(reopenTarget)}
+          title="Reopen Lead"
+          message={`Are you sure you want to reopen "${reopenTarget?.name}" back to an active lead? Loss reasons will be cleared.`}
+          confirmLabel="Reopen Lead"
+          loading={saving}
+          onConfirm={handleReopenConfirm}
+          onCancel={() => setReopenTarget(null)}
+        />
+
+        {/* Modal for Marking as Lost */}
+        {lostTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+            <div className="bg-white rounded-xl shadow-xl border border-gray-200 w-full max-w-md overflow-hidden">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 bg-red-50/50">
+                <h3 className="text-base font-bold text-red-900 flex items-center gap-2">
+                  <XCircle className="h-5 w-5 text-red-600" />
+                  Mark Lead as Lost
+                </h3>
+              </div>
+              <div className="p-5 space-y-4">
+                <p className="text-sm text-gray-700">
+                  Marking <span className="font-semibold">{lostTarget.name}</span> as lost will conclude this pipeline. Please select a reason for CRM reporting:
+                </p>
+
+                {lostTarget.status === 'Won' && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                    <span>Warning: This lead was previously marked Won. Marking as Lost will preserve the existing client/project records but update this pipeline status.</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                    Loss Reason Category *
+                  </label>
+                  <select
+                    value={lossCategory}
+                    onChange={(e) => setLossCategory(e.target.value)}
+                    className="w-full text-sm rounded-lg border border-gray-300 p-2.5 focus:ring-2 focus:ring-red-500"
+                  >
+                    {LOSS_REASONS.map((r) => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                    Specific Details / Competitor Info
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={lossExplanation}
+                    onChange={(e) => setLossExplanation(e.target.value)}
+                    placeholder="e.g. Client budget ₹25L, another builder quoted ₹22L..."
+                    className="w-full text-sm rounded-lg border border-gray-300 p-2.5 focus:ring-2 focus:ring-red-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-200">
+                  <button
+                    type="button"
+                    onClick={() => setLostTarget(null)}
+                    className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleMarkLostConfirm}
+                    disabled={saving}
+                    className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors disabled:opacity-50"
+                  >
+                    {saving ? 'Updating...' : 'Confirm Lost'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </>
     )
   }
@@ -274,6 +433,30 @@ export function LeadsPage() {
         </button>
       </PageHeader>
 
+      {/* Conversion & Pipeline Metric Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        <div className="bg-white p-3.5 rounded-xl border border-gray-200">
+          <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Open Leads</div>
+          <div className="text-xl font-bold text-blue-700 mt-1">{openLeadsCount}</div>
+          <div className="text-[11px] text-gray-500 mt-0.5">Actively in pipeline</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-gray-200">
+          <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Won Leads</div>
+          <div className="text-xl font-bold text-emerald-700 mt-1">{wonLeadsCount}</div>
+          <div className="text-[11px] text-gray-500 mt-0.5">Converted to clients</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-gray-200">
+          <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Lost Leads</div>
+          <div className="text-xl font-bold text-red-700 mt-1">{lostLeadsCount}</div>
+          <div className="text-[11px] text-gray-500 mt-0.5">Did not convert</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-gray-200">
+          <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Conversion Rate</div>
+          <div className="text-xl font-bold text-primary-950 mt-1">{conversionRate}%</div>
+          <div className="text-[11px] text-gray-500 mt-0.5">Won / (Won + Lost)</div>
+        </div>
+      </div>
+
       {/* Search & Filter bar */}
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="relative flex-1">
@@ -293,10 +476,15 @@ export function LeadsPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="pl-9 pr-8 py-2 border border-gray-300 rounded-lg text-sm bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 cursor-pointer"
           >
-            <option value="All">All Statuses</option>
-            {LEAD_STATUSES.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
+            <option value="All">All Leads ({leads.length})</option>
+            <option value="Open">Open / In Progress ({openLeadsCount})</option>
+            <option value="Won">Won ({wonLeadsCount})</option>
+            <option value="Lost">Lost ({lostLeadsCount})</option>
+            <optgroup label="Specific Pipeline Stages">
+              {LEAD_STATUSES.filter(s => s !== 'Won' && s !== 'Lost').map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </optgroup>
           </select>
           <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
         </div>
@@ -319,7 +507,7 @@ export function LeadsPage() {
       )}
 
       {/* Empty state */}
-      {!loading && leads.length === 0 && !error && (
+      {!loading && filteredLeads.length === 0 && !error && (
         <div className="bg-white rounded-xl border border-gray-200">
           <EmptyState
             icon={UserPlus}
@@ -336,9 +524,9 @@ export function LeadsPage() {
       )}
 
       {/* Lead cards */}
-      {!loading && leads.length > 0 && (
+      {!loading && filteredLeads.length > 0 && (
         <div className="space-y-3">
-          {leads.map((lead) => (
+          {filteredLeads.map((lead) => (
             <div
               key={lead.id}
               className="bg-white rounded-xl border border-gray-200 p-4 sm:p-5 hover:shadow-sm transition-shadow"
@@ -365,6 +553,16 @@ export function LeadsPage() {
                         <Calendar className="h-3.5 w-3.5" />
                         Follow-up: {formatDate(lead.follow_up_date)}
                         {isOverdue(lead.follow_up_date) && ' (overdue)'}
+                      </span>
+                    )}
+                    {lead.status === 'Lost' && lead.loss_reason && (
+                      <span className="text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-100">
+                        Reason: {lead.loss_reason}
+                      </span>
+                    )}
+                    {lead.status === 'Won' && lead.won_date && (
+                      <span className="text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+                        Won: {formatDate(lead.won_date)}
                       </span>
                     )}
                   </div>

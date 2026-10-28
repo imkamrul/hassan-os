@@ -13,6 +13,8 @@ interface LeadDetailProps {
   onDelete: () => void
   onBack: () => void
   onConvert?: () => void
+  onMarkLost?: () => void
+  onReopen?: () => void
   isConverted?: boolean
   converting?: boolean
   deleting: boolean
@@ -53,7 +55,7 @@ function isOverdue(d: string | null): boolean {
 }
 
 export function LeadDetail({
-  lead, onEdit, onDelete, onBack, onConvert, isConverted, converting, deleting,
+  lead, onEdit, onDelete, onBack, onConvert, onMarkLost, onReopen, isConverted, converting, deleting,
 }: LeadDetailProps) {
   const isPaymentTriggered = Boolean(lead.payment_received && lead.payment_amount && lead.payment_amount > 0)
   const isAgreementTriggered = Boolean(lead.agreement_status === 'signed' && lead.agreement_signed_date)
@@ -86,6 +88,7 @@ export function LeadDetail({
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Won / Convert action */}
           {onConvert && !isConverted && lead.status !== 'Lost' && (
             <button
               onClick={onConvert}
@@ -101,6 +104,30 @@ export function LeadDetail({
             >
               <UserCheck className="h-4 w-4" />
               {converting ? 'Converting...' : 'Convert to Client & Project'}
+            </button>
+          )}
+
+          {/* Mark as Lost action */}
+          {onMarkLost && lead.status !== 'Lost' && (
+            <button
+              onClick={onMarkLost}
+              className="px-3 py-2 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors inline-flex items-center gap-1.5"
+              title="Mark this lead as Lost with a confirmed loss reason"
+            >
+              <XCircle className="h-4 w-4" />
+              Mark as Lost
+            </button>
+          )}
+
+          {/* Reopen action if Lost */}
+          {onReopen && lead.status === 'Lost' && (
+            <button
+              onClick={onReopen}
+              className="px-3.5 py-2 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors inline-flex items-center gap-1.5"
+              title="Reopen this lead back into active enquiry status"
+            >
+              <Clock className="h-4 w-4" />
+              Reopen Lead
             </button>
           )}
 
@@ -346,14 +373,36 @@ export function LeadDetail({
                 </dd>
               </div>
             </div>
-            {lead.status === 'Lost' && lead.loss_reason && (
+            {lead.status === 'Won' && lead.won_date && (
               <div className="flex items-start gap-3">
-                <XCircle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" />
                 <div>
-                  <dt className="text-xs text-gray-400">Loss Reason</dt>
-                  <dd className="text-sm text-red-700">{lead.loss_reason}</dd>
+                  <dt className="text-xs text-gray-400">Won / Converted Date</dt>
+                  <dd className="text-sm font-medium text-emerald-800">{formatDate(lead.won_date)}</dd>
                 </div>
               </div>
+            )}
+            {lead.status === 'Lost' && (
+              <>
+                {lead.lost_date && (
+                  <div className="flex items-start gap-3">
+                    <Calendar className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
+                    <div>
+                      <dt className="text-xs text-gray-400">Lost Date</dt>
+                      <dd className="text-sm font-medium text-red-800">{formatDate(lead.lost_date)}</dd>
+                    </div>
+                  </div>
+                )}
+                {lead.loss_reason && (
+                  <div className="flex items-start gap-3">
+                    <XCircle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
+                    <div>
+                      <dt className="text-xs text-gray-400">Loss Reason</dt>
+                      <dd className="text-sm text-red-700">{lead.loss_reason}</dd>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </dl>
         </div>

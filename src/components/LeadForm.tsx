@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Save, X, AlertCircle } from 'lucide-react'
 import type { Lead, LeadInsert, LeadUpdate, LeadStatus } from '../types/lead'
-import { LEAD_STATUSES, LEAD_SOURCES, SERVICE_TYPES } from '../types/lead'
+import { LEAD_STATUSES, LEAD_SOURCES, SERVICE_TYPES, LOSS_REASONS } from '../types/lead'
 
 interface LeadFormProps {
   lead?: Lead | null
@@ -28,50 +28,57 @@ const ACTIVE_STATUSES: LeadStatus[] = [
 export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProps) {
   const isEdit = Boolean(lead)
 
-  const [form, setForm] = useState<LeadInsert>(() => lead ? {
-    name: lead.name,
-    phone: lead.phone,
-    email: lead.email,
-    address: lead.address,
-    service_required: lead.service_required,
-    lead_source: lead.lead_source,
-    budget_min: lead.budget_min,
-    budget_max: lead.budget_max,
-    expected_start_date: lead.expected_start_date,
-    status: lead.status,
-    notes: lead.notes,
-    follow_up_date: lead.follow_up_date,
-    loss_reason: lead.loss_reason,
-    payment_received: lead.payment_received ?? false,
-    payment_amount: lead.payment_amount ?? null,
-    payment_date: lead.payment_date ?? null,
-    payment_method: lead.payment_method ?? null,
-    payment_reference: lead.payment_reference ?? null,
-    agreement_status: lead.agreement_status ?? 'none',
-    agreement_signed_date: lead.agreement_signed_date ?? null,
-    agreement_reference: lead.agreement_reference ?? null,
-  } : {
-    name: '',
-    phone: '',
-    email: null,
-    address: null,
-    service_required: 'New House Construction',
-    lead_source: 'Referral',
-    budget_min: null,
-    budget_max: null,
-    expected_start_date: null,
-    status: 'New Enquiry',
-    notes: null,
-    follow_up_date: null,
-    loss_reason: null,
-    payment_received: false,
-    payment_amount: null,
-    payment_date: null,
-    payment_method: null,
-    payment_reference: null,
-    agreement_status: 'none',
-    agreement_signed_date: null,
-    agreement_reference: null,
+  const [form, setForm] = useState<LeadInsert>(() => {
+    const today = new Date().toISOString().split('T')[0]
+    return lead ? {
+      name: lead.name,
+      phone: lead.phone,
+      email: lead.email,
+      address: lead.address,
+      service_required: lead.service_required,
+      lead_source: lead.lead_source,
+      budget_min: lead.budget_min,
+      budget_max: lead.budget_max,
+      expected_start_date: lead.expected_start_date,
+      status: lead.status,
+      notes: lead.notes,
+      follow_up_date: lead.follow_up_date,
+      loss_reason: lead.loss_reason,
+      lost_date: lead.lost_date ?? (lead.status === 'Lost' ? today : null),
+      won_date: lead.won_date ?? null,
+      payment_received: lead.payment_received ?? false,
+      payment_amount: lead.payment_amount ?? null,
+      payment_date: lead.payment_date ?? null,
+      payment_method: lead.payment_method ?? null,
+      payment_reference: lead.payment_reference ?? null,
+      agreement_status: lead.agreement_status ?? 'none',
+      agreement_signed_date: lead.agreement_signed_date ?? null,
+      agreement_reference: lead.agreement_reference ?? null,
+    } : {
+      name: '',
+      phone: '',
+      email: null,
+      address: null,
+      service_required: 'New House Construction',
+      lead_source: 'Referral',
+      budget_min: null,
+      budget_max: null,
+      expected_start_date: null,
+      status: 'New Enquiry',
+      notes: null,
+      follow_up_date: null,
+      loss_reason: null,
+      lost_date: null,
+      won_date: null,
+      payment_received: false,
+      payment_amount: null,
+      payment_date: null,
+      payment_method: null,
+      payment_reference: null,
+      agreement_status: 'none',
+      agreement_signed_date: null,
+      agreement_reference: null,
+    }
   })
 
   const [errors, setErrors] = useState<FormErrors>({})
@@ -305,18 +312,50 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
             />
           </div>
 
-          {/* Loss reason — only visible when status is Lost */}
+          {/* Loss reason & Lost Date — only visible when status is Lost */}
           {form.status === 'Lost' && (
-            <div className="sm:col-span-2">
-              <label className={labelClass}>Loss Reason *</label>
-              <textarea
-                rows={2}
-                value={form.loss_reason ?? ''}
-                onChange={(e) => updateField('loss_reason', e.target.value || null)}
-                className={`${inputClass} ${errors.loss_reason ? 'border-red-400' : ''}`}
-                placeholder="Why was this lead lost? (e.g. chose competitor, budget too low)"
-              />
-              {errors.loss_reason && <p className={errorClass}>{errors.loss_reason}</p>}
+            <div className="sm:col-span-2 space-y-3 p-3 bg-red-50/50 rounded-lg border border-red-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Loss Reason Category *</label>
+                  <select
+                    value={LOSS_REASONS.find(r => form.loss_reason?.startsWith(r)) || 'Other'}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      if (val === 'Other') {
+                        updateField('loss_reason', 'Other: ')
+                      } else {
+                        updateField('loss_reason', val)
+                      }
+                    }}
+                    className={inputClass}
+                  >
+                    {LOSS_REASONS.map((r) => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Lost Date</label>
+                  <input
+                    type="date"
+                    value={form.lost_date ?? ''}
+                    onChange={(e) => updateField('lost_date', e.target.value || null)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Specific Loss Explanation *</label>
+                <textarea
+                  rows={2}
+                  value={form.loss_reason ?? ''}
+                  onChange={(e) => updateField('loss_reason', e.target.value || null)}
+                  className={`${inputClass} ${errors.loss_reason ? 'border-red-400' : ''}`}
+                  placeholder="Details regarding why this lead was lost (e.g. client budget ₹20L vs estimate ₹35L)..."
+                />
+                {errors.loss_reason && <p className={errorClass}>{errors.loss_reason}</p>}
+              </div>
             </div>
           )}
         </div>

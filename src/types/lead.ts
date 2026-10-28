@@ -16,6 +16,18 @@ export const LEAD_STATUSES = [
 
 export type LeadStatus = (typeof LEAD_STATUSES)[number]
 
+export const LOSS_REASONS = [
+  'Price / Budget too high',
+  'Chose another contractor',
+  'Project cancelled or postponed indefinitely',
+  'Lead unreachable',
+  'No longer interested',
+  'Timeline mismatch',
+  'Other',
+] as const
+
+export type LossReason = (typeof LOSS_REASONS)[number]
+
 /** How the lead heard about Hassan Construction */
 export const LEAD_SOURCES = [
   'Referral',
@@ -76,6 +88,8 @@ export interface Lead {
 
   // Outcome
   loss_reason: string | null
+  lost_date?: string | null
+  won_date?: string | null
 
   // Conversion Triggers & Agreement Details
   payment_received?: boolean
