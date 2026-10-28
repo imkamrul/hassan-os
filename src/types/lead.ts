@@ -45,6 +45,23 @@ export const LEAD_SOURCES = [
 export type LeadSource = (typeof LEAD_SOURCES)[number]
 
 /** Construction services offered */
+export const AVAILABLE_SERVICES = [
+  'House Planning & Design',
+  'Structural Design',
+  'BOQ & Estimation',
+  'Turnkey Construction',
+  'RCC Construction',
+  'Interior Design',
+  'Renovation',
+  'Project Management',
+  'Site Supervision',
+  'Building Permission Assistance',
+  'Other',
+] as const
+
+export type AvailableService = (typeof AVAILABLE_SERVICES)[number]
+
+/** Legacy construction services for backward compatibility */
 export const SERVICE_TYPES = [
   'New House Construction',
   'Renovation/Remodelling',
@@ -75,7 +92,10 @@ export interface Lead {
   address: string | null
 
   // Project info
-  service_required: ServiceType
+  service_required: string
+  services_required?: string[] | null
+  service_other?: string | null
+  agreed_contract_value?: number | null
   lead_source: LeadSource
   budget_min: number | null
   budget_max: number | null

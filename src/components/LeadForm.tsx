@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Save, X, AlertCircle } from 'lucide-react'
 import type { Lead, LeadInsert, LeadUpdate, LeadStatus } from '../types/lead'
-import { LEAD_STATUSES, LEAD_SOURCES, SERVICE_TYPES, LOSS_REASONS } from '../types/lead'
+import { LEAD_STATUSES, LEAD_SOURCES, AVAILABLE_SERVICES, LOSS_REASONS } from '../types/lead'
 
 interface LeadFormProps {
   lead?: Lead | null
@@ -15,6 +15,8 @@ interface FormErrors {
   name?: string
   phone?: string
   budget?: string
+  contract_value?: string
+  services?: string
   loss_reason?: string
   payment?: string
   agreement?: string
@@ -36,6 +38,11 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
       email: lead.email,
       address: lead.address,
       service_required: lead.service_required,
+      services_required: lead.services_required && lead.services_required.length > 0
+        ? lead.services_required
+        : [lead.service_required],
+      service_other: lead.service_other ?? null,
+      agreed_contract_value: lead.agreed_contract_value ?? null,
       lead_source: lead.lead_source,
       budget_min: lead.budget_min,
       budget_max: lead.budget_max,
@@ -59,7 +66,10 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
       phone: '',
       email: null,
       address: null,
-      service_required: 'New House Construction',
+      service_required: 'Turnkey Construction',
+      services_required: ['Turnkey Construction'],
+      service_other: null,
+      agreed_contract_value: null,
       lead_source: 'Referral',
       budget_min: null,
       budget_max: null,
@@ -95,6 +105,15 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
     if (form.budget_min != null && form.budget_max != null && form.budget_min > form.budget_max) {
       errs.budget = 'Minimum budget cannot exceed maximum budget.'
     }
+    if (form.agreed_contract_value != null && form.agreed_contract_value < 0) {
+      errs.contract_value = 'Agreed contract value cannot be negative.'
+    }
+    if (!form.services_required || form.services_required.length === 0) {
+      errs.services = 'Please select at least one required service.'
+    }
+    if (form.services_required?.includes('Other') && (!form.service_other || form.service_other.trim().length === 0)) {
+      errs.services = 'Please specify the other required service.'
+    }
     if (form.status === 'Lost' && (!form.loss_reason || form.loss_reason.trim().length === 0)) {
       errs.loss_reason = 'Please provide a reason for losing this lead.'
     }
@@ -119,6 +138,28 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
       setErrors((prev) => {
         const next = { ...prev }
         delete next[key as keyof FormErrors]
+        return next
+      })
+    }
+  }
+
+  function toggleService(service: string) {
+    const current = form.services_required ?? []
+    const updated = current.includes(service)
+      ? current.filter((s) => s !== service)
+      : [...current, service]
+
+    const primary = updated.length > 0 ? updated[0] : 'Other'
+    setForm((prev) => ({
+      ...prev,
+      services_required: updated,
+      service_required: primary,
+    }))
+
+    if (submitAttempted) {
+      setErrors((prev) => {
+        const next = { ...prev }
+        delete next.services
         return next
       })
     }
@@ -206,21 +247,62 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
       </fieldset>
 
       {/* Project Details */}
-      <fieldset>
-        <legend className="text-base font-semibold text-gray-900 mb-3">Project Details</legend>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className={labelClass}>Service Required *</label>
-            <select
-              value={form.service_required}
-              onChange={(e) => updateField('service_required', e.target.value as LeadInsert['service_required'])}
-              className={inputClass}
-            >
-              {SERVICE_TYPES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
+      <fieldset className="space-y-4">
+        <legend className="text-base font-semibold text-gray-900 mb-1">Construction Requirements & Services</legend>
+        
+        {/* Multi-Select Services Required */}
+        <div className="bg-gray-50/70 rounded-xl p-4 border border-gray-200 space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="block text-sm font-semibold text-gray-900">
+              Services Required (Select all that apply) *
+            </label>
+            <span className="text-xs text-gray-500">
+              {form.services_required?.length || 0} selected
+            </span>
           </div>
+
+          {errors.services && <p className={errorClass}>{errors.services}</p>}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-1">
+            {AVAILABLE_SERVICES.map((srv) => {
+              const isChecked = form.services_required?.includes(srv)
+              return (
+                <label
+                  key={srv}
+                  className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                    isChecked
+                      ? 'bg-primary-50/80 border-primary-400 text-primary-950 font-semibold'
+                      : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleService(srv)}
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 text-primary-950 focus:ring-primary-950"
+                  />
+                  <span>{srv}</span>
+                </label>
+              )
+            })}
+          </div>
+
+          {/* Conditional Other service input */}
+          {form.services_required?.includes('Other') && (
+            <div className="pt-2">
+              <label className={labelClass}>Specify Other Service *</label>
+              <input
+                type="text"
+                value={form.service_other ?? ''}
+                onChange={(e) => updateField('service_other', e.target.value || null)}
+                placeholder="e.g. Soil testing, swimming pool construction, boundary fencing..."
+                className={inputClass}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className={labelClass}>Lead Source *</label>
             <select
@@ -234,31 +316,6 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
             </select>
           </div>
           <div>
-            <label className={labelClass}>Budget Min (₹)</label>
-            <input
-              type="number"
-              min="0"
-              step="1000"
-              value={form.budget_min ?? ''}
-              onChange={(e) => updateField('budget_min', e.target.value ? Number(e.target.value) : null)}
-              className={inputClass}
-              placeholder="e.g. 500000"
-            />
-          </div>
-          <div>
-            <label className={labelClass}>Budget Max (₹)</label>
-            <input
-              type="number"
-              min="0"
-              step="1000"
-              value={form.budget_max ?? ''}
-              onChange={(e) => updateField('budget_max', e.target.value ? Number(e.target.value) : null)}
-              className={inputClass}
-              placeholder="e.g. 2000000"
-            />
-            {errors.budget && <p className={errorClass}>{errors.budget}</p>}
-          </div>
-          <div>
             <label className={labelClass}>Expected Start Date</label>
             <input
               type="date"
@@ -266,6 +323,54 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
               onChange={(e) => updateField('expected_start_date', e.target.value || null)}
               className={inputClass}
             />
+          </div>
+        </div>
+
+        {/* Financial Details: Estimated Budget vs Agreed Contract Value */}
+        <div className="bg-gray-50/70 rounded-xl p-4 border border-gray-200 space-y-3">
+          <h4 className="text-sm font-semibold text-gray-900">Commercial & Financials</h4>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className={labelClass}>Budget Min (Estimated ₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="1000"
+                value={form.budget_min ?? ''}
+                onChange={(e) => updateField('budget_min', e.target.value ? Number(e.target.value) : null)}
+                className={inputClass}
+                placeholder="e.g. 500000"
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Budget Max (Estimated ₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="1000"
+                value={form.budget_max ?? ''}
+                onChange={(e) => updateField('budget_max', e.target.value ? Number(e.target.value) : null)}
+                className={inputClass}
+                placeholder="e.g. 2000000"
+              />
+              {errors.budget && <p className={errorClass}>{errors.budget}</p>}
+            </div>
+            <div>
+              <label className="block text-sm font-bold text-primary-950 mb-1">
+                Agreed Contract Value (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={form.agreed_contract_value ?? ''}
+                onChange={(e) => updateField('agreed_contract_value', e.target.value ? Number(e.target.value) : null)}
+                className={`${inputClass} border-primary-300 font-mono font-semibold`}
+                placeholder="Final Agreed Amount"
+              />
+              <p className="text-[11px] text-gray-400 mt-0.5">Used as project value upon conversion</p>
+              {errors.contract_value && <p className={errorClass}>{errors.contract_value}</p>}
+            </div>
           </div>
         </div>
       </fieldset>

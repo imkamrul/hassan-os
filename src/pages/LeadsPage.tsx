@@ -544,7 +544,16 @@ export function LeadsPage() {
                     <span className="inline-flex items-center gap-1">
                       <Phone className="h-3.5 w-3.5" /> {lead.phone}
                     </span>
-                    <span className="text-xs text-gray-400">{lead.service_required}</span>
+                    <span className="text-xs text-gray-600 font-medium">
+                      {lead.services_required && lead.services_required.length > 0
+                        ? lead.services_required.join(', ')
+                        : lead.service_required}
+                    </span>
+                    {lead.agreed_contract_value != null && (
+                      <span className="text-xs font-semibold font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+                        Contract: ₹{lead.agreed_contract_value.toLocaleString('en-IN')}
+                      </span>
+                    )}
                     <span className="text-xs text-gray-400">via {lead.lead_source}</span>
                     {lead.follow_up_date && (
                       <span className={`inline-flex items-center gap-1 text-xs ${

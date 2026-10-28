@@ -300,15 +300,42 @@ export function LeadDetail({
 
         {/* Project Details */}
         <div className="bg-white rounded-xl border border-gray-200 p-5">
-          <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Project</h2>
+          <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Project & Services</h2>
           <dl className="space-y-3">
             <div className="flex items-start gap-3">
               <Tag className="h-4 w-4 text-gray-400 mt-0.5 shrink-0" />
               <div>
-                <dt className="text-xs text-gray-400">Service Required</dt>
-                <dd className="text-sm font-medium text-gray-900">{lead.service_required}</dd>
+                <dt className="text-xs text-gray-400">Services Required</dt>
+                <dd className="text-sm font-medium text-gray-900 mt-0.5">
+                  {lead.services_required && lead.services_required.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {lead.services_required.map((srv) => (
+                        <span key={srv} className="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-800 border border-gray-200">
+                          {srv === 'Other' && lead.service_other ? `Other (${lead.service_other})` : srv}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span>{lead.service_required}</span>
+                  )}
+                </dd>
               </div>
             </div>
+
+            <div className="flex items-start gap-3">
+              <IndianRupee className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+              <div>
+                <dt className="text-xs text-gray-400">Agreed Contract Value</dt>
+                <dd className="text-base font-bold text-gray-900 font-mono mt-0.5">
+                  {lead.agreed_contract_value != null ? (
+                    <span className="text-emerald-700">₹{lead.agreed_contract_value.toLocaleString('en-IN')}</span>
+                  ) : (
+                    <span className="text-gray-400 font-normal text-sm">Not yet agreed</span>
+                  )}
+                </dd>
+              </div>
+            </div>
+
             <div className="flex items-start gap-3">
               <FileText className="h-4 w-4 text-gray-400 mt-0.5 shrink-0" />
               <div>
@@ -319,7 +346,7 @@ export function LeadDetail({
             <div className="flex items-start gap-3">
               <IndianRupee className="h-4 w-4 text-gray-400 mt-0.5 shrink-0" />
               <div>
-                <dt className="text-xs text-gray-400">Budget Range</dt>
+                <dt className="text-xs text-gray-400">Estimated Budget Range</dt>
                 <dd className="text-sm text-gray-900">
                   {formatCurrency(lead.budget_min)} – {formatCurrency(lead.budget_max)}
                 </dd>

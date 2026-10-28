@@ -327,21 +327,24 @@ export async function convertLeadToClientAndProject(
       if (existingProj) {
         projectId = existingProj.id
       } else {
-        // Map project type
+        // Map project type from primary service
         let derivedType: 'residential' | 'commercial' | 'renovation' | 'other' = 'other'
+        const primaryService = (lead.services_required && lead.services_required[0]) || lead.service_required || ''
         if (projectType && ['residential', 'commercial', 'renovation', 'other'].includes(projectType)) {
           derivedType = projectType as any
-        } else if (lead.service_required === 'New House Construction') {
+        } else if (['Turnkey Construction', 'House Planning & Design', 'RCC Construction', 'New House Construction'].includes(primaryService)) {
           derivedType = 'residential'
-        } else if (lead.service_required === 'Commercial Construction') {
-          derivedType = 'commercial'
-        } else if (lead.service_required === 'Renovation/Remodelling' || lead.service_required === 'Interior Design') {
+        } else if (['Renovation', 'Interior Design', 'Renovation/Remodelling'].includes(primaryService)) {
           derivedType = 'renovation'
+        } else if (primaryService.includes('Commercial')) {
+          derivedType = 'commercial'
         }
 
-        const derivedName = projectName?.trim() || `${lead.name} - ${lead.service_required}`
+        const servicesSummary = lead.services_required?.join(', ') || lead.service_required
+        const derivedName = projectName?.trim() || `${lead.name} - ${primaryService}`
         const projectCode = `PRJ-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
-        const contractVal = lead.budget_max || lead.budget_min || 0
+        // Strictly use agreed_contract_value if present; never infer exact contract value from budget range
+        const contractVal = lead.agreed_contract_value != null ? lead.agreed_contract_value : 0
 
         const { data: newProj, error: projErr } = await supabase
           .from('projects')
@@ -353,7 +356,7 @@ export async function convertLeadToClientAndProject(
             source_lead_id: lead.id,
             project_type: derivedType,
             site_address: lead.address || 'Site Address Pending',
-            description: `Auto-created upon lead conversion. Service: ${lead.service_required}`,
+            description: `Auto-created upon lead conversion. Services: ${servicesSummary}`,
             contract_value: contractVal,
             start_date: lead.expected_start_date,
             status: 'Approved',
