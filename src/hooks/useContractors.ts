@@ -21,14 +21,14 @@ import {
   removeProjectAssignment,
 } from '../services/contractorService'
 
-export function useContractors(filters?: { search?: string; trade?: string; isActive?: boolean }) {
+export function useContractors(filters?: { search?: string; trade?: string; district?: string; isActive?: boolean }) {
   const [contractors, setContractors] = useState<Contractor[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const stableFilters = useMemo(
-    () => ({ search: filters?.search, trade: filters?.trade, isActive: filters?.isActive }),
-    [filters?.search, filters?.trade, filters?.isActive],
+    () => ({ search: filters?.search, trade: filters?.trade, district: filters?.district, isActive: filters?.isActive }),
+    [filters?.search, filters?.trade, filters?.district, filters?.isActive],
   )
 
   const load = useCallback(async () => {

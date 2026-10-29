@@ -53,6 +53,7 @@ function sanitizeContractorError(error: PostgrestError | { code?: string; messag
 export async function fetchContractors(filters?: {
   search?: string
   trade?: string
+  district?: string
   isActive?: boolean
 }): Promise<ServiceResult<Contractor[]>> {
   if (!isSupabaseConfigured || !supabase) return notConfigured<Contractor[]>([])
@@ -64,6 +65,10 @@ export async function fetchContractors(filters?: {
 
   if (filters?.trade && filters.trade !== 'All') {
     query = query.eq('trade', filters.trade)
+  }
+
+  if (filters?.district && filters.district !== 'All') {
+    query = query.ilike('service_area', `%${filters.district}%`)
   }
 
   if (filters?.isActive !== undefined) {

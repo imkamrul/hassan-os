@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Save, X, AlertCircle } from 'lucide-react'
 import type { Contractor, ContractorInsert, ContractorUpdate, ContractorEntityType, RateUnit } from '../types/contractor'
-import { COMMON_TRADES, RATE_UNITS } from '../types/contractor'
+import { COMMON_TRADES, RATE_UNITS, ASSAM_DISTRICTS } from '../types/contractor'
 
 interface ContractorFormProps {
   contractor?: Contractor | null
@@ -29,11 +29,11 @@ export function ContractorForm({ contractor, onSave, onCancel, saving, error }: 
   } : {
     name: '',
     entity_type: 'individual',
-    trade: 'Masonry / Brickwork',
+    trade: 'Masonry/Brickwork',
     phone: '',
     email: null,
     address: null,
-    service_area: 'Guwahati, Assam',
+    service_area: 'Kamrup Metropolitan',
     rate_amount: null,
     rate_unit: 'per_day',
     is_active: true,
@@ -164,14 +164,20 @@ export function ContractorForm({ contractor, onSave, onCancel, saving, error }: 
           </div>
 
           <div>
-            <label className={labelClass}>Service Area / Operates In</label>
+            <label className={labelClass}>Service Area / District</label>
             <input
+              list="district-options"
               type="text"
               value={form.service_area ?? ''}
               onChange={(e) => updateField('service_area', e.target.value || null)}
               className={inputClass}
-              placeholder="e.g. Guwahati Metro, Kamrup, Nalbari"
+              placeholder="Select or enter district (e.g. Kamrup Metropolitan, Nalbari)..."
             />
+            <datalist id="district-options">
+              {ASSAM_DISTRICTS.map((d) => (
+                <option key={d} value={d} />
+              ))}
+            </datalist>
           </div>
 
           <div className="sm:col-span-2">
@@ -195,7 +201,7 @@ export function ContractorForm({ contractor, onSave, onCancel, saving, error }: 
             <input
               type="number"
               min="0"
-              step="50"
+              step="1"
               value={form.rate_amount ?? ''}
               onChange={(e) => updateField('rate_amount', e.target.value ? Number(e.target.value) : null)}
               className={inputClass}

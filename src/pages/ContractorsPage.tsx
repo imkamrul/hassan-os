@@ -8,7 +8,7 @@ import { ContractorForm } from '../components/ContractorForm'
 import { ContractorDetail } from '../components/ContractorDetail'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useContractors, useContractorMutations } from '../hooks/useContractors'
-import { COMMON_TRADES, type Contractor, type ContractorInsert, type ContractorUpdate } from '../types/contractor'
+import { COMMON_TRADES, ASSAM_DISTRICTS, type Contractor, type ContractorInsert, type ContractorUpdate } from '../types/contractor'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 type View = 'list' | 'add' | 'edit' | 'detail'
@@ -26,6 +26,7 @@ export function ContractorsPage() {
 
   const [search, setSearch] = useState('')
   const [tradeFilter, setTradeFilter] = useState('All')
+  const [districtFilter, setDistrictFilter] = useState('All')
   const [debouncedSearch, setDebouncedSearch] = useState('')
 
   const searchTimeout = useMemo(() => {
@@ -43,6 +44,7 @@ export function ContractorsPage() {
   const { contractors, loading, error, reload } = useContractors({
     search: debouncedSearch,
     trade: tradeFilter,
+    district: districtFilter,
   })
   const { create, update, remove, saving, error: mutationError, clearError } = useContractorMutations()
 
@@ -202,6 +204,20 @@ export function ContractorsPage() {
           </select>
           <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
         </div>
+        <div className="relative">
+          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <select
+            value={districtFilter}
+            onChange={(e) => setDistrictFilter(e.target.value)}
+            className="pl-9 pr-8 py-2 border border-gray-300 rounded-lg text-sm bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 cursor-pointer"
+          >
+            <option value="All">All Districts</option>
+            {ASSAM_DISTRICTS.map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+          <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+        </div>
       </div>
 
       {error && (
@@ -222,10 +238,10 @@ export function ContractorsPage() {
         <div className="bg-white rounded-xl border border-gray-200">
           <EmptyState
             icon={Wrench}
-            title={debouncedSearch || tradeFilter !== 'All' ? 'No contractors match your filters' : 'No contractors registered yet'}
+            title={debouncedSearch || tradeFilter !== 'All' || districtFilter !== 'All' ? 'No contractors match your filters' : 'No contractors registered yet'}
             description={
-              debouncedSearch || tradeFilter !== 'All'
-                ? 'Try adjusting your search query or trade filter.'
+              debouncedSearch || tradeFilter !== 'All' || districtFilter !== 'All'
+                ? 'Try adjusting your search query, trade filter, or district filter.'
                 : 'Build your trade directory by adding skilled masons, carpenters, plumbers, and sub-contracting gangs.'
             }
           />

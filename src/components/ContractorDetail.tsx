@@ -342,7 +342,7 @@ export function ContractorDetail({ contractor, onEdit, onDelete, onBack, deletin
                   <input
                     type="number"
                     min="0"
-                    step="50"
+                    step="1"
                     value={formRate ?? ''}
                     onChange={(e) => setFormRate(e.target.value ? Number(e.target.value) : null)}
                     placeholder="e.g. 1000"

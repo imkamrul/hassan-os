@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   COMMON_TRADES,
+  ASSAM_DISTRICTS,
   CONTRACTOR_ENTITY_TYPES,
   ASSIGNMENT_STATUSES,
   RATE_UNITS,
@@ -52,11 +53,25 @@ describe('Contractor & Assignment Validation', () => {
 
   it('supports all valid trades and entity types', () => {
     const trades = COMMON_TRADES
+    const districts = ASSAM_DISTRICTS
     const entities: readonly ContractorEntityType[] = CONTRACTOR_ENTITY_TYPES
     const statuses: readonly AssignmentStatus[] = ASSIGNMENT_STATUSES
     const rateUnits: readonly RateUnit[] = RATE_UNITS
 
-    expect(trades.length).toBeGreaterThan(5)
+    expect(trades).toContain('Masonry/Brickwork')
+    expect(trades).toContain('RCC Work')
+    expect(trades).toContain('Flooring- Tile, Marble, Epoxy others')
+    expect(trades).toContain('Paint')
+    expect(trades).toContain('Electrical Works')
+    expect(trades).toContain('False Ceiling')
+    expect(trades).toContain('Interior Furniture')
+    expect(trades).toContain('Other Mention')
+
+    expect(districts).toContain('Kamrup Metropolitan')
+    expect(districts).toContain('Nalbari')
+    expect(districts.length).toBeGreaterThanOrEqual(30)
+
+    expect(trades.length).toBe(8)
     expect(entities).toHaveLength(2)
     expect(statuses).toHaveLength(4)
     expect(rateUnits).toHaveLength(4)
