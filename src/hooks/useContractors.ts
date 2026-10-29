@@ -234,7 +234,7 @@ export function useContractorCount() {
     let cancelled = false
     fetchContractorCount().then((res) => {
       if (cancelled) return
-      setCount(res.data)
+      setCount(res)
       setLoading(false)
     })
     return () => {

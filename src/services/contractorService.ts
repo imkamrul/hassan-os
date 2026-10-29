@@ -68,7 +68,9 @@ export async function fetchContractors(filters?: {
   }
 
   if (filters?.district && filters.district !== 'All') {
-    query = query.ilike('service_area', `%${filters.district}%`)
+    // Matches if either service_area string contains the district name OR service_districts array contains it
+    const d = filters.district
+    query = query.or(`service_area.ilike.%${d}%,service_districts.cs.{${d}}`)
   }
 
   if (filters?.isActive !== undefined) {
@@ -77,7 +79,7 @@ export async function fetchContractors(filters?: {
 
   if (filters?.search) {
     const s = `%${filters.search}%`
-    query = query.or(`name.ilike.${s},trade.ilike.${s},phone.ilike.${s},service_area.ilike.${s}`)
+    query = query.or(`name.ilike.${s},trade.ilike.${s},trade_other.ilike.${s},phone.ilike.${s},service_area.ilike.${s}`)
   }
 
   const { data, error } = await query
@@ -103,20 +105,31 @@ export async function fetchContractorById(id: string): Promise<ServiceResult<Con
   return { data: data as Contractor, error: null }
 }
 
-export async function createContractor(contractor: ContractorInsert): Promise<ServiceResult<Contractor>> {
+export async function createContractor(payload: ContractorInsert): Promise<ServiceResult<Contractor>> {
   if (!isSupabaseConfigured || !supabase) return notConfigured()
 
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { data: null, error: 'You must be signed in to add a contractor.' }
+  if (!user) {
+    return { data: null, error: 'You must be logged in to register a contractor.' }
+  }
+
+  // Synchronize service_area text from service_districts if needed
+  const serviceArea = payload.service_districts && payload.service_districts.length > 0
+    ? payload.service_districts.join(', ')
+    : payload.service_area
 
   const { data, error } = await supabase
     .from('contractors')
-    .insert({ ...contractor, user_id: user.id })
+    .insert([{
+      ...payload,
+      service_area: serviceArea,
+      user_id: user.id,
+    }])
     .select()
     .single()
 
   if (error) {
-    return { data: null, error: sanitizeContractorError(error, 'create contractor') }
+    return { data: null, error: sanitizeContractorError(error, 'register contractor') }
   }
   return { data: data as Contractor, error: null }
 }
@@ -124,9 +137,16 @@ export async function createContractor(contractor: ContractorInsert): Promise<Se
 export async function updateContractor(id: string, updates: ContractorUpdate): Promise<ServiceResult<Contractor>> {
   if (!isSupabaseConfigured || !supabase) return notConfigured()
 
+  const payload: ContractorUpdate = { ...updates }
+  if (payload.service_districts !== undefined) {
+    payload.service_area = payload.service_districts && payload.service_districts.length > 0
+      ? payload.service_districts.join(', ')
+      : null
+  }
+
   const { data, error } = await supabase
     .from('contractors')
-    .update(updates)
+    .update(payload)
     .eq('id', id)
     .select()
     .single()
@@ -137,8 +157,8 @@ export async function updateContractor(id: string, updates: ContractorUpdate): P
   return { data: data as Contractor, error: null }
 }
 
-export async function deleteContractor(id: string): Promise<ServiceResult<null>> {
-  if (!isSupabaseConfigured || !supabase) return notConfigured()
+export async function deleteContractor(id: string): Promise<ServiceResult<boolean>> {
+  if (!isSupabaseConfigured || !supabase) return notConfigured(false)
 
   const { error } = await supabase
     .from('contractors')
@@ -146,27 +166,24 @@ export async function deleteContractor(id: string): Promise<ServiceResult<null>>
     .eq('id', id)
 
   if (error) {
-    return { data: null, error: sanitizeContractorError(error, 'delete contractor') }
+    return { data: false, error: sanitizeContractorError(error, 'delete contractor') }
   }
-  return { data: null, error: null }
+  return { data: true, error: null }
 }
 
-export async function fetchContractorCount(): Promise<ServiceResult<number>> {
-  if (!isSupabaseConfigured || !supabase) return notConfigured(0)
+export async function fetchContractorCount(): Promise<number> {
+  if (!isSupabaseConfigured || !supabase) return 0
 
-  const { count, error } = await supabase
+  const { count } = await supabase
     .from('contractors')
     .select('id', { count: 'exact', head: true })
     .eq('is_active', true)
 
-  if (error) {
-    return { data: null, error: sanitizeContractorError(error, 'count contractors') }
-  }
-  return { data: count ?? 0, error: null }
+  return count ?? 0
 }
 
 // -----------------------------------------------------------
-// Project-Contractor Assignments (Many-to-Many)
+// Project-Contractor Assignment Junction CRUD
 // -----------------------------------------------------------
 export async function fetchProjectAssignments(projectId: string): Promise<ServiceResult<ProjectContractor[]>> {
   if (!isSupabaseConfigured || !supabase) return notConfigured<ProjectContractor[]>([])
@@ -175,13 +192,13 @@ export async function fetchProjectAssignments(projectId: string): Promise<Servic
     .from('project_contractors')
     .select(`
       *,
-      contractor:contractor_id (id, name, phone, trade, entity_type)
+      contractor:contractors ( id, name, phone, trade, entity_type )
     `)
     .eq('project_id', projectId)
     .order('created_at', { ascending: false })
 
   if (error) {
-    return { data: null, error: sanitizeContractorError(error, 'load project contractors') }
+    return { data: null, error: sanitizeContractorError(error, 'load project contractor assignments') }
   }
   return { data: data as ProjectContractor[], error: null }
 }
@@ -193,7 +210,7 @@ export async function fetchContractorAssignments(contractorId: string): Promise<
     .from('project_contractors')
     .select(`
       *,
-      project:project_id (id, name, project_code, site_address, status)
+      project:projects ( id, name, project_code, site_address, status )
     `)
     .eq('contractor_id', contractorId)
     .order('created_at', { ascending: false })
@@ -204,19 +221,24 @@ export async function fetchContractorAssignments(contractorId: string): Promise<
   return { data: data as ProjectContractor[], error: null }
 }
 
-export async function assignContractorToProject(assignment: ProjectContractorInsert): Promise<ServiceResult<ProjectContractor>> {
+export async function assignContractorToProject(payload: ProjectContractorInsert): Promise<ServiceResult<ProjectContractor>> {
   if (!isSupabaseConfigured || !supabase) return notConfigured()
 
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { data: null, error: 'You must be signed in to assign a contractor.' }
+  if (!user) {
+    return { data: null, error: 'You must be logged in to assign contractors.' }
+  }
 
   const { data, error } = await supabase
     .from('project_contractors')
-    .insert({ ...assignment, user_id: user.id })
+    .insert([{
+      ...payload,
+      user_id: user.id,
+    }])
     .select(`
       *,
-      contractor:contractor_id (id, name, phone, trade, entity_type),
-      project:project_id (id, name, project_code, site_address, status)
+      contractor:contractors ( id, name, phone, trade, entity_type ),
+      project:projects ( id, name, project_code, site_address, status )
     `)
     .single()
 
@@ -228,7 +250,7 @@ export async function assignContractorToProject(assignment: ProjectContractorIns
 
 export async function updateProjectAssignment(
   id: string,
-  updates: ProjectContractorUpdate,
+  updates: ProjectContractorUpdate
 ): Promise<ServiceResult<ProjectContractor>> {
   if (!isSupabaseConfigured || !supabase) return notConfigured()
 
@@ -238,8 +260,8 @@ export async function updateProjectAssignment(
     .eq('id', id)
     .select(`
       *,
-      contractor:contractor_id (id, name, phone, trade, entity_type),
-      project:project_id (id, name, project_code, site_address, status)
+      contractor:contractors ( id, name, phone, trade, entity_type ),
+      project:projects ( id, name, project_code, site_address, status )
     `)
     .single()
 
@@ -249,8 +271,8 @@ export async function updateProjectAssignment(
   return { data: data as ProjectContractor, error: null }
 }
 
-export async function removeProjectAssignment(id: string): Promise<ServiceResult<null>> {
-  if (!isSupabaseConfigured || !supabase) return notConfigured()
+export async function removeProjectAssignment(id: string): Promise<ServiceResult<boolean>> {
+  if (!isSupabaseConfigured || !supabase) return notConfigured(false)
 
   const { error } = await supabase
     .from('project_contractors')
@@ -258,7 +280,7 @@ export async function removeProjectAssignment(id: string): Promise<ServiceResult
     .eq('id', id)
 
   if (error) {
-    return { data: null, error: sanitizeContractorError(error, 'remove contractor assignment') }
+    return { data: false, error: sanitizeContractorError(error, 'remove contractor assignment') }
   }
-  return { data: null, error: null }
+  return { data: true, error: null }
 }

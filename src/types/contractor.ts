@@ -9,18 +9,30 @@ export const RATE_UNITS = [
 ] as const
 export type RateUnit = (typeof RATE_UNITS)[number]
 
-export const COMMON_TRADES = [
-  'Masonry/Brickwork',
+export const CONTRACTOR_SPECIALIZATIONS = [
+  'Masonry / Brickwork',
   'RCC Work',
-  'Flooring- Tile, Marble, Epoxy others',
-  'Paint',
+  'Flooring — Tile',
+  'Flooring — Marble',
+  'Flooring — Epoxy',
+  'Other Flooring',
+  'Painting',
   'Electrical Works',
   'False Ceiling',
   'Interior Furniture',
-  'Other Mention',
+  'Plumbing',
+  'Carpentry',
+  'Waterproofing',
+  'Fabrication / Welding',
+  'Other — Specify',
 ] as const
+export type ContractorSpecialization = (typeof CONTRACTOR_SPECIALIZATIONS)[number]
+
+// Maintain COMMON_TRADES for backward-compatibility aliases
+export const COMMON_TRADES = CONTRACTOR_SPECIALIZATIONS
 
 export const ASSAM_DISTRICTS = [
+  'Bajali',
   'Baksa',
   'Barpeta',
   'Biswanath',
@@ -38,10 +50,9 @@ export const ASSAM_DISTRICTS = [
   'Hailakandi',
   'Hojai',
   'Jorhat',
+  'Kamrup',
   'Kamrup Metropolitan',
-  'Kamrup Rural',
   'Karbi Anglong',
-  'Karimganj',
   'Kokrajhar',
   'Lakhimpur',
   'Majuli',
@@ -51,11 +62,13 @@ export const ASSAM_DISTRICTS = [
   'Sivasagar',
   'Sonitpur',
   'South Salmara-Mankachar',
+  'Sribhumi (formerly Karimganj)',
   'Tamulpur',
   'Tinsukia',
   'Udalguri',
   'West Karbi Anglong',
 ] as const
+export type AssamDistrict = (typeof ASSAM_DISTRICTS)[number]
 
 export interface Contractor {
   id: string
@@ -65,12 +78,14 @@ export interface Contractor {
 
   name: string
   entity_type: ContractorEntityType
-  trade: string
+  trade: string // Primary Trade / Specialization
+  trade_other?: string | null // Custom specification when 'Other — Specify' is chosen
 
   phone: string
   email: string | null
   address: string | null
-  service_area: string | null
+  service_area: string | null // Comma-separated or legacy text representation of served areas
+  service_districts?: string[] | null // Structured array of served districts
 
   rate_amount: number | null
   rate_unit: RateUnit | null
