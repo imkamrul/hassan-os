@@ -1,38 +1,48 @@
 import { useState } from 'react'
-import { Building2, Lock, Mail, AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react'
+import { Building2, Lock, Mail, AlertCircle, ArrowRight, ShieldAlert, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 export function LoginPage() {
   const { signIn, signUp } = useAuth()
-  const [isSignUp, setIsSignUp] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [showInviteRequest, setShowInviteRequest] = useState(false)
+  const [inviteName, setInviteName] = useState('')
+  const [invitePhone, setInvitePhone] = useState('')
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setNotice(null)
     setLoading(true)
 
-    if (isSignUp) {
-      const res = await signUp(email, password)
-      setLoading(false)
-      if (res.error) {
-        setError(res.error)
-      } else if (res.needsEmailVerification) {
-        setNotice('Account created! Please check your email to confirm your account, then sign in.')
-        setIsSignUp(false)
-      }
+    const res = await signIn(email, password)
+    setLoading(false)
+    if (res.error) {
+      setError(res.error)
+    }
+  }
+
+  const handleStaffRequest = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setNotice(null)
+    setLoading(true)
+
+    const res = await signUp(email, password)
+    setLoading(false)
+    if (res.error) {
+      setError(res.error)
     } else {
-      const res = await signIn(email, password)
-      setLoading(false)
-      if (res.error) {
-        setError(res.error)
-      }
+      setNotice(
+        'Staff access request submitted! Your account is created in pending status and must be approved by Master Admin (Er. Kamrul Hassan) before login.'
+      )
+      setShowInviteRequest(false)
+      setPassword('')
     }
   }
 
@@ -46,7 +56,7 @@ export function LoginPage() {
           Hassan Construction CRM
         </h2>
         <p className="mt-1 text-sm text-gray-500">
-          {isSignUp ? 'Create your owner admin account' : 'Sign in to access your business records'}
+          Exclusive Internal Company Management Portal
         </p>
       </div>
 
@@ -72,30 +82,108 @@ export function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Email address
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+          {!showInviteRequest ? (
+            <form onSubmit={handleSignIn} className="space-y-5">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Company Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@hassanconstruction.in"
+                    className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || !isSupabaseConfigured}
+                className="w-full py-2.5 px-4 bg-primary-950 text-white rounded-lg text-sm font-medium hover:bg-primary-900 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 shadow-sm"
+              >
+                <span>{loading ? 'Authenticating...' : 'Sign In to Hassan CRM'}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+
+              <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                <span className="flex items-center gap-1">
+                  <ShieldAlert className="h-3.5 w-3.5 text-primary-900" /> Invite-only access
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setShowInviteRequest(true); setError(null) }}
+                  className="text-primary-800 font-semibold hover:underline"
+                >
+                  Request employee access
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleStaffRequest} className="space-y-4">
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800">
+                <strong>Employee Verification:</strong> New accounts are created in <em>pending</em> status and require Master Admin approval before granting access to company projects or client records.
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="e.g. Rahul Barman"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Phone Number</label>
+                <input
+                  type="tel"
+                  required
+                  value={invitePhone}
+                  onChange={(e) => setInvitePhone(e.target.value)}
+                  placeholder="e.g. 9864012345"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Company / Personal Email</label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@hassanconstruction.com"
-                  className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  placeholder="e.g. rahul@gmail.com"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
                 />
               </div>
-            </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Set Account Password</label>
                 <input
                   type="password"
                   required
@@ -103,46 +191,28 @@ export function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
                 />
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading || !isSupabaseConfigured}
-              className="w-full py-2.5 px-4 bg-primary-950 text-white rounded-lg text-sm font-medium hover:bg-primary-900 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <span>{loading ? 'Please wait...' : isSignUp ? 'Create Account' : 'Sign In'}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-
-          <div className="mt-6 text-center text-xs text-gray-500">
-            {isSignUp ? (
-              <p>
-                Already have an account?{' '}
+              <div className="flex items-center gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => { setIsSignUp(false); setError(null) }}
-                  className="text-primary-700 font-semibold hover:underline"
+                  onClick={() => { setShowInviteRequest(false); setError(null) }}
+                  className="flex-1 py-2 px-3 border border-gray-300 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50"
                 >
-                  Sign in
+                  Back to Sign In
                 </button>
-              </p>
-            ) : (
-              <p>
-                Need to create the owner account?{' '}
                 <button
-                  type="button"
-                  onClick={() => { setIsSignUp(true); setError(null) }}
-                  className="text-primary-700 font-semibold hover:underline"
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 py-2 px-3 bg-primary-950 text-white rounded-lg text-xs font-medium hover:bg-primary-900 disabled:opacity-50"
                 >
-                  Register here
+                  {loading ? 'Submitting...' : 'Submit Request'}
                 </button>
-              </p>
-            )}
-          </div>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </div>
