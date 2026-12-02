@@ -1,73 +1,90 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useMemo } from 'react'
 import {
-  BarChart3, IndianRupee, TrendingUp, TrendingDown,
-  UserCheck, Award, Briefcase, Download, AlertCircle, RefreshCw
+  BarChart3,
+  IndianRupee,
+  TrendingUp,
+  TrendingDown,
+  UserCheck,
+  Award,
+  Briefcase,
+  Download,
+  FileSpreadsheet,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
 import { useLeads } from '../hooks/useLeads'
 import { useProjects } from '../hooks/useProjects'
 import { useCustomers } from '../hooks/useCustomers'
 import { useContractors } from '../hooks/useContractors'
-import { fetchPayments, fetchExpenses } from '../services/paymentService'
-import type { Payment, Expense } from '../types/payment'
+import { useFinanceData } from '../hooks/useFinanceData'
 import { EXPENSE_CATEGORIES } from '../types/payment'
+import { computeProjectFinanceSummary } from '../lib/financeAccounting'
+import { downloadCsvFile, downloadFinanceWorkbook } from '../lib/financeExport'
 
 export function ReportsPage() {
   const { leads, loading: leadsLoading } = useLeads()
   const { projects, loading: projectsLoading } = useProjects()
   const { customers } = useCustomers()
   const { contractors } = useContractors()
-
-  const [payments, setPayments] = useState<Payment[]>([])
-  const [expenses, setExpenses] = useState<Expense[]>([])
-  const [finLoading, setFinLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  const reloadFinancials = useCallback(async () => {
-    setFinLoading(true)
-    const [pRes, eRes] = await Promise.all([fetchPayments(), fetchExpenses()])
-    if (pRes.data) setPayments(pRes.data)
-    if (eRes.data) setExpenses(eRes.data)
-    if (pRes.error || eRes.error) {
-      setError(pRes.error || eRes.error)
-    }
-    setFinLoading(false)
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([fetchPayments(), fetchExpenses()]).then(([pRes, eRes]) => {
-      if (cancelled) return
-      if (pRes.data) setPayments(pRes.data)
-      if (eRes.data) setExpenses(eRes.data)
-      if (pRes.error || eRes.error) {
-        setError(pRes.error || eRes.error)
-      }
-      setFinLoading(false)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const {
+    payments,
+    expenses,
+    invoices,
+    loading: finLoading,
+    error,
+    reload: reloadFinancials,
+  } = useFinanceData()
 
   const loading = leadsLoading || projectsLoading || finLoading
 
-  // Financial Metrics
-  const totalReceived = useMemo(() => payments.reduce((acc, p) => acc + Number(p.amount), 0), [payments])
-  const totalExpended = useMemo(() => expenses.reduce((acc, e) => acc + Number(e.amount), 0), [expenses])
-  const netProfit = totalReceived - totalExpended
-  const profitMargin = totalReceived > 0 ? Math.round((netProfit / totalReceived) * 100) : 0
+  const projectSummary = useMemo(() => {
+    return projects.map((prj) => {
+      const fin = computeProjectFinanceSummary(prj, payments, invoices, expenses)
+      return {
+        id: prj.id,
+        name: prj.name,
+        code: prj.project_code,
+        status: prj.status,
+        ...fin,
+      }
+    })
+  }, [projects, payments, invoices, expenses])
+
+  // Aggregate Accounting Metrics
+  const totalGrossCash = useMemo(
+    () => projectSummary.reduce((sum, p) => sum + p.grossCashCollected, 0),
+    [projectSummary]
+  )
+  const totalAdvanceLiability = useMemo(
+    () => projectSummary.reduce((sum, p) => sum + p.clientAdvanceLiability, 0),
+    [projectSummary]
+  )
+  const totalEarnedRevenue = useMemo(
+    () => projectSummary.reduce((sum, p) => sum + p.totalEarnedRevenue, 0),
+    [projectSummary]
+  )
+  const totalExpended = useMemo(
+    () => expenses.reduce((acc, e) => acc + Number(e.amount), 0),
+    [expenses]
+  )
+  const earnedNetProfit = totalEarnedRevenue - totalExpended
+  const profitMargin =
+    totalEarnedRevenue > 0 ? Math.round((earnedNetProfit / totalEarnedRevenue) * 100) : 0
 
   // Lead Conversion Metrics
   const totalLeadsCount = leads.length
   const wonLeadsCount = leads.filter((l) => l.status === 'Won').length
   const lostLeadsCount = leads.filter((l) => l.status === 'Lost').length
   const closedLeadsCount = wonLeadsCount + lostLeadsCount
-  const conversionRate = closedLeadsCount > 0 ? Math.round((wonLeadsCount / closedLeadsCount) * 100) : 0
+  const conversionRate =
+    closedLeadsCount > 0 ? Math.round((wonLeadsCount / closedLeadsCount) * 100) : 0
 
-  // Pipeline Contract Value
   const totalAgreedValue = useMemo(() => {
-    return leads.reduce((sum, l) => sum + (l.agreed_contract_value ? Number(l.agreed_contract_value) : 0), 0)
+    return leads.reduce(
+      (sum, l) => sum + (l.agreed_contract_value ? Number(l.agreed_contract_value) : 0),
+      0
+    )
   }, [leads])
 
   // Expense Breakdown by Category
@@ -76,71 +93,88 @@ export function ReportsPage() {
     expenses.forEach((e) => {
       map[e.category] = (map[e.category] || 0) + Number(e.amount)
     })
-    return Object.entries(map).map(([cat, amt]) => ({
-      category: cat,
-      label: EXPENSE_CATEGORIES.find((c) => c.value === cat)?.label.split('&')[0].trim() || cat,
-      amount: amt,
-      percentage: totalExpended > 0 ? Math.round((amt / totalExpended) * 100) : 0,
-    })).sort((a, b) => b.amount - a.amount)
+    return Object.entries(map)
+      .map(([cat, amt]) => ({
+        category: cat,
+        label: EXPENSE_CATEGORIES.find((c) => c.value === cat)?.label.split('&')[0].trim() || cat,
+        amount: amt,
+        percentage: totalExpended > 0 ? Math.round((amt / totalExpended) * 100) : 0,
+      }))
+      .sort((a, b) => b.amount - a.amount)
   }, [expenses, totalExpended])
 
-  // Project Health & Profitability Table
-  const projectSummary = useMemo(() => {
-    return projects.map((prj) => {
-      const prjPayments = payments.filter((p) => p.project_id === prj.id)
-      const prjExpenses = expenses.filter((e) => e.project_id === prj.id)
-
-      const received = prjPayments.reduce((sum, p) => sum + Number(p.amount), 0)
-      const spent = prjExpenses.reduce((sum, e) => sum + Number(e.amount), 0)
-      const balance = received - spent
-      const contract = Number(prj.contract_value) || 0
-      const remainingDues = Math.max(0, contract - received)
-
-      return {
-        id: prj.id,
-        name: prj.name,
-        code: prj.project_code,
-        status: prj.status,
-        contract,
-        received,
-        spent,
-        balance,
-        remainingDues,
-      }
-    })
-  }, [projects, payments, expenses])
-
-  // Export CSV summary report
   const handleExportCSV = () => {
-    const headers = ['Project Name', 'Code', 'Status', 'Contract Value', 'Total Received', 'Total Expenses', 'Net Balance', 'Pending Dues']
-    const rows = projectSummary.map((p) => [
-      `"${p.name}"`,
-      p.code,
-      p.status,
-      p.contract,
-      p.received,
-      p.spent,
-      p.balance,
-      p.remainingDues,
+    const today = new Date().toISOString().split('T')[0]
+    downloadCsvFile(
+      `hassan_construction_financial_report_${today}.csv`,
+      [
+        'Project Name',
+        'Code',
+        'Status',
+        'Contract Value',
+        'Gross Cash Received',
+        'Client Advances (Liability)',
+        'Earned Revenue',
+        'Site Expenses',
+        'Earned Net Profit',
+        'Billed Receivables',
+        'Cash Balance',
+      ],
+      projectSummary.map((p) => [
+        p.name,
+        p.code,
+        p.status,
+        p.contractValue,
+        p.grossCashCollected,
+        p.clientAdvanceLiability,
+        p.totalEarnedRevenue,
+        p.totalExpenses,
+        p.earnedNetProfit,
+        p.billedReceivables,
+        p.cashBalance,
+      ])
+    )
+  }
+
+  const handleExportExcel = () => {
+    const today = new Date().toISOString().split('T')[0]
+    downloadFinanceWorkbook(`hassan_construction_analytics_${today}.xlsx`, [
+      {
+        name: 'Site Profitability & Ledgers',
+        rows: projectSummary.map((p) => ({
+          'Project Name': p.name,
+          Code: p.code,
+          Status: p.status,
+          'Contract Value': p.contractValue,
+          'Gross Cash Received': p.grossCashCollected,
+          'Client Advance Liability': p.clientAdvanceLiability,
+          'Earned Revenue': p.totalEarnedRevenue,
+          'Site Expenses': p.totalExpenses,
+          'Earned Net Profit': p.earnedNetProfit,
+          'Billed Receivables': p.billedReceivables,
+          'Cash Balance': p.cashBalance,
+        })),
+      },
+      {
+        name: 'Expense Breakdown',
+        rows: expenseByCategory.map((c) => ({
+          Category: c.label,
+          'Total Amount (INR)': c.amount,
+          'Share (%)': c.percentage,
+        })),
+      },
     ])
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `hassan_construction_financial_report_${new Date().toISOString().split('T')[0]}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
   }
 
   return (
     <>
       <PageHeader
         title="Reports & Business Analytics"
-        description="Comprehensive financial performance, conversion funnels, and site profitability summaries."
+        description="Earned revenue vs. client advance liabilities, site profitability, and lead conversion performance."
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={reloadFinancials}
             disabled={loading}
             className="p-2 border border-gray-300 rounded-lg text-gray-600 hover:bg-gray-50 text-xs inline-flex items-center gap-1 bg-white"
@@ -150,11 +184,20 @@ export function ReportsPage() {
             Refresh
           </button>
           <button
+            type="button"
             onClick={handleExportCSV}
-            className="px-3.5 py-2 text-xs font-semibold text-white bg-primary-950 rounded-lg hover:bg-primary-900 transition-colors inline-flex items-center gap-1.5 shadow-sm"
+            className="px-3 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 inline-flex items-center gap-1.5"
           >
             <Download className="h-4 w-4" />
-            Export Financial Report (CSV)
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="px-3.5 py-2 text-xs font-semibold text-white bg-primary-950 rounded-lg hover:bg-primary-900 transition-colors inline-flex items-center gap-1.5 shadow-sm"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            Export Excel (.xlsx)
           </button>
         </div>
       </PageHeader>
@@ -170,15 +213,18 @@ export function ReportsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div className="bg-white rounded-xl border border-gray-200 p-5">
           <div className="flex items-center justify-between text-gray-500 mb-2">
-            <span className="text-xs uppercase font-semibold tracking-wider">Total Received (INR)</span>
+            <span className="text-xs uppercase font-semibold tracking-wider">Earned Revenue</span>
             <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600">
               <TrendingUp className="h-4 w-4" />
             </div>
           </div>
           <div className="text-2xl font-bold font-mono text-gray-900">
-            ₹{totalReceived.toLocaleString('en-IN')}
+            ₹{totalEarnedRevenue.toLocaleString('en-IN')}
           </div>
-          <p className="text-[11px] text-gray-400 mt-1">{payments.length} verified milestone payments</p>
+          <p className="text-[11px] text-gray-400 mt-1">
+            Cash Collected: ₹{totalGrossCash.toLocaleString('en-IN')} · Advances Held: ₹
+            {totalAdvanceLiability.toLocaleString('en-IN')}
+          </p>
         </div>
 
         <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -196,15 +242,15 @@ export function ReportsPage() {
 
         <div className="bg-white rounded-xl border border-gray-200 p-5">
           <div className="flex items-center justify-between text-gray-500 mb-2">
-            <span className="text-xs uppercase font-semibold tracking-wider">Net Margin / Profit</span>
+            <span className="text-xs uppercase font-semibold tracking-wider">Earned Net Profit</span>
             <div className="p-2 bg-primary-50 rounded-lg text-primary-950">
               <IndianRupee className="h-4 w-4" />
             </div>
           </div>
-          <div className={`text-2xl font-bold font-mono ${netProfit >= 0 ? 'text-primary-950' : 'text-rose-600'}`}>
-            ₹{netProfit.toLocaleString('en-IN')}
+          <div className={`text-2xl font-bold font-mono ${earnedNetProfit >= 0 ? 'text-primary-950' : 'text-rose-600'}`}>
+            ₹{earnedNetProfit.toLocaleString('en-IN')}
           </div>
-          <p className="text-[11px] text-gray-400 mt-1">Margin: {profitMargin}% return</p>
+          <p className="text-[11px] text-gray-400 mt-1">Earned margin: {profitMargin}%</p>
         </div>
 
         <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -223,7 +269,6 @@ export function ReportsPage() {
 
       {/* Secondary Metrics Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-        {/* Pipeline & Contract Value Summary */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
           <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
             <Briefcase className="h-4 w-4 text-primary-900" />
@@ -235,21 +280,22 @@ export function ReportsPage() {
               <span className="font-mono font-bold text-gray-900">₹{totalAgreedValue.toLocaleString('en-IN')}</span>
             </div>
             <div className="flex items-center justify-between pt-2">
+              <span className="text-gray-500">Client Advance Liability Held:</span>
+              <span className="font-mono font-bold text-amber-800">₹{totalAdvanceLiability.toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex items-center justify-between pt-2">
               <span className="text-gray-500">Active Construction Sites:</span>
               <span className="font-semibold text-gray-900">{projects.length} sites</span>
             </div>
             <div className="flex items-center justify-between pt-2">
-              <span className="text-gray-500">Total Client Directory:</span>
-              <span className="font-semibold text-gray-900">{customers.length} clients</span>
-            </div>
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-gray-500">Registered Masons & Contractors:</span>
-              <span className="font-semibold text-gray-900">{contractors.length} tradespeople</span>
+              <span className="text-gray-500">Clients & Registered Contractors:</span>
+              <span className="font-semibold text-gray-900">
+                {customers.length} / {contractors.length}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Lead Outcome Funnel */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
           <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
             <UserCheck className="h-4 w-4 text-emerald-600" />
@@ -269,7 +315,10 @@ export function ReportsPage() {
               <span className="font-bold text-emerald-700">{wonLeadsCount}</span>
             </div>
             <div className="w-full bg-gray-100 rounded-full h-2">
-              <div className="bg-emerald-500 h-2 rounded-full" style={{ width: `${totalLeadsCount > 0 ? (wonLeadsCount / totalLeadsCount) * 100 : 0}%` }}></div>
+              <div
+                className="bg-emerald-500 h-2 rounded-full"
+                style={{ width: `${totalLeadsCount > 0 ? (wonLeadsCount / totalLeadsCount) * 100 : 0}%` }}
+              ></div>
             </div>
 
             <div className="flex items-center justify-between pt-1">
@@ -277,12 +326,14 @@ export function ReportsPage() {
               <span className="font-bold text-rose-600">{lostLeadsCount}</span>
             </div>
             <div className="w-full bg-gray-100 rounded-full h-2">
-              <div className="bg-rose-400 h-2 rounded-full" style={{ width: `${totalLeadsCount > 0 ? (lostLeadsCount / totalLeadsCount) * 100 : 0}%` }}></div>
+              <div
+                className="bg-rose-400 h-2 rounded-full"
+                style={{ width: `${totalLeadsCount > 0 ? (lostLeadsCount / totalLeadsCount) * 100 : 0}%` }}
+              ></div>
             </div>
           </div>
         </div>
 
-        {/* Expense Category Breakdown */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-3">
           <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-rose-600" />
@@ -296,7 +347,9 @@ export function ReportsPage() {
                 <div key={item.category} className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-gray-700 truncate">{item.label}</span>
-                    <span className="font-mono font-semibold text-gray-900">₹{item.amount.toLocaleString('en-IN')} ({item.percentage}%)</span>
+                    <span className="font-mono font-semibold text-gray-900">
+                      ₹{item.amount.toLocaleString('en-IN')} ({item.percentage}%)
+                    </span>
                   </div>
                   <div className="w-full bg-gray-100 rounded-full h-1.5">
                     <div className="bg-rose-500 h-1.5 rounded-full" style={{ width: `${item.percentage}%` }}></div>
@@ -312,8 +365,10 @@ export function ReportsPage() {
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden mb-6">
         <div className="p-4 border-b border-gray-200 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-gray-900">Site-by-Site Profitability & Balance Sheet</h3>
-            <p className="text-xs text-gray-500">Live operational financial ledger for every active construction site.</p>
+            <h3 className="text-sm font-bold text-gray-900">Site-by-Site Profitability & Advance Liability Sheet</h3>
+            <p className="text-xs text-gray-500">
+              Separates unearned Client Advances from Billed/Direct Earned Revenue on every project ledger.
+            </p>
           </div>
         </div>
 
@@ -328,11 +383,12 @@ export function ReportsPage() {
                 <tr>
                   <th className="py-2.5 px-3 font-semibold">Project</th>
                   <th className="py-2.5 px-3 font-semibold">Status</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Agreed Contract</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Total Received</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Contract</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Adv. Liability</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Earned Rev.</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Site Expenses</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Operating Balance</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Remaining Dues</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Earned Profit</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Billed Dues</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -348,21 +404,24 @@ export function ReportsPage() {
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right font-mono font-medium text-gray-900">
-                      ₹{p.contract.toLocaleString('en-IN')}
+                      ₹{p.contractValue.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono font-semibold text-amber-800">
+                      ₹{p.clientAdvanceLiability.toLocaleString('en-IN')}
                     </td>
                     <td className="py-3 px-3 text-right font-mono font-semibold text-emerald-700">
-                      ₹{p.received.toLocaleString('en-IN')}
+                      ₹{p.totalEarnedRevenue.toLocaleString('en-IN')}
                     </td>
                     <td className="py-3 px-3 text-right font-mono font-semibold text-rose-600">
-                      ₹{p.spent.toLocaleString('en-IN')}
+                      ₹{p.totalExpenses.toLocaleString('en-IN')}
                     </td>
                     <td className="py-3 px-3 text-right font-mono font-bold">
-                      <span className={p.balance >= 0 ? 'text-primary-950' : 'text-rose-600'}>
-                        ₹{p.balance.toLocaleString('en-IN')}
+                      <span className={p.earnedNetProfit >= 0 ? 'text-primary-950' : 'text-rose-600'}>
+                        ₹{p.earnedNetProfit.toLocaleString('en-IN')}
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-right font-mono text-gray-500">
-                      ₹{p.remainingDues.toLocaleString('en-IN')}
+                    <td className="py-3 px-3 text-right font-mono text-gray-600">
+                      ₹{p.billedReceivables.toLocaleString('en-IN')}
                     </td>
                   </tr>
                 ))}

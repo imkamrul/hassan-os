@@ -14,29 +14,133 @@ import {
   X,
   Building2,
   Shield,
+  Package,
+  CloudSun,
+  UserCheck,
+  FolderArchive,
+  Megaphone,
+  Sparkles,
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { ROLE_LABELS, type CompanyRole } from '../types/profile'
+import { NotificationBell } from './NotificationBell'
 
 interface NavItem {
   name: string
   to: string
   icon: typeof LayoutDashboard
-  // Roles allowed to see this navigation link (if undefined, all active staff can see)
-  allowedRoles?: CompanyRole[]
+  allowedRoles: CompanyRole[]
 }
 
+const INTERNAL_STAFF_ROLES: CompanyRole[] = [
+  'super_admin',
+  'operations_manager',
+  'project_manager',
+  'civil_engineer',
+  'site_supervisor',
+  'accountant',
+  'sales_executive',
+  'procurement_manager',
+  'employee',
+]
+
 const allNavigation: NavItem[] = [
-  { name: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-  { name: 'Leads', to: '/leads', icon: UserPlus, allowedRoles: ['master_admin', 'manager', 'sales_office'] },
-  { name: 'Customers', to: '/customers', icon: Users, allowedRoles: ['master_admin', 'manager', 'accountant', 'sales_office'] },
-  { name: 'Projects', to: '/projects', icon: FolderKanban },
-  { name: 'Contractors', to: '/contractors', icon: HardHat },
-  { name: 'Follow-ups', to: '/follow-ups', icon: CalendarClock, allowedRoles: ['master_admin', 'manager', 'sales_office'] },
-  { name: 'Quotations', to: '/quotations', icon: FileText, allowedRoles: ['master_admin', 'manager', 'accountant'] },
-  { name: 'Payments', to: '/payments', icon: CreditCard, allowedRoles: ['master_admin', 'accountant'] },
-  { name: 'Reports', to: '/reports', icon: BarChart3, allowedRoles: ['master_admin', 'manager', 'accountant'] },
-  { name: 'Settings', to: '/settings', icon: Settings },
+  { name: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, allowedRoles: INTERNAL_STAFF_ROLES },
+  {
+    name: 'Leads',
+    to: '/leads',
+    icon: UserPlus,
+    allowedRoles: ['super_admin', 'operations_manager', 'project_manager', 'sales_executive'],
+  },
+  {
+    name: 'Property Listings',
+    to: '/properties',
+    icon: Building2,
+    allowedRoles: ['super_admin', 'operations_manager', 'project_manager', 'sales_executive'],
+  },
+  {
+    name: 'Partner Approvals',
+    to: '/ceo-partners',
+    icon: Users,
+    allowedRoles: ['super_admin', 'operations_manager'],
+  },
+  {
+    name: 'Customers',
+    to: '/customers',
+    icon: Users,
+    allowedRoles: ['super_admin', 'operations_manager', 'project_manager', 'accountant', 'sales_executive'],
+  },
+  { name: 'Projects', to: '/projects', icon: FolderKanban, allowedRoles: INTERNAL_STAFF_ROLES },
+  {
+    name: 'Site Reports',
+    to: '/site-reports',
+    icon: CloudSun,
+    allowedRoles: INTERNAL_STAFF_ROLES,
+  },
+  {
+    name: 'Inventory & Stock',
+    to: '/inventory',
+    icon: Package,
+    allowedRoles: [
+      'super_admin',
+      'operations_manager',
+      'project_manager',
+      'procurement_manager',
+      'civil_engineer',
+      'site_supervisor',
+      'accountant',
+    ],
+  },
+  { name: 'Contractors & Suppliers', to: '/contractors', icon: HardHat, allowedRoles: INTERNAL_STAFF_ROLES },
+  {
+    name: 'Follow-ups',
+    to: '/follow-ups',
+    icon: CalendarClock,
+    allowedRoles: ['super_admin', 'operations_manager', 'project_manager', 'sales_executive'],
+  },
+  {
+    name: 'BOQ & Quotations',
+    to: '/quotations',
+    icon: FileText,
+    allowedRoles: ['super_admin', 'operations_manager', 'project_manager', 'civil_engineer', 'accountant'],
+  },
+  {
+    name: 'Finance & Ledgers',
+    to: '/payments',
+    icon: CreditCard,
+    allowedRoles: ['super_admin', 'operations_manager', 'project_manager', 'accountant'],
+  },
+  {
+    name: 'Document Vault',
+    to: '/documents',
+    icon: FolderArchive,
+    allowedRoles: INTERNAL_STAFF_ROLES,
+  },
+  {
+    name: 'Workforce & Tasks',
+    to: '/team',
+    icon: UserCheck,
+    allowedRoles: INTERNAL_STAFF_ROLES,
+  },
+  {
+    name: 'Marketing & Referrals',
+    to: '/marketing',
+    icon: Megaphone,
+    allowedRoles: ['super_admin', 'operations_manager', 'project_manager', 'sales_executive', 'accountant'],
+  },
+  {
+    name: 'Hassan AI',
+    to: '/ai-assistant',
+    icon: Sparkles,
+    allowedRoles: INTERNAL_STAFF_ROLES,
+  },
+  {
+    name: 'Reports',
+    to: '/reports',
+    icon: BarChart3,
+    allowedRoles: ['super_admin', 'operations_manager', 'project_manager', 'accountant'],
+  },
+  { name: 'Settings', to: '/settings', icon: Settings, allowedRoles: INTERNAL_STAFF_ROLES },
 ]
 
 interface SidebarProps {
@@ -45,17 +149,15 @@ interface SidebarProps {
 }
 
 export function Sidebar({ open, onClose }: SidebarProps) {
-  const { user, profile, role, isMasterAdmin, signOut } = useAuth()
+  const { user, profile, role, isSuperAdmin, signOut } = useAuth()
 
-  // Filter navigation links based on user's active company role
   const visibleNavigation = allNavigation.filter((item) => {
-    if (isMasterAdmin) return true
-    if (!item.allowedRoles) return true
+    if (isSuperAdmin) return true
     if (!role) return false
     return item.allowedRoles.includes(role)
   })
 
-  const roleDisplay = role ? ROLE_LABELS[role] : isMasterAdmin ? 'Master Admin' : 'Staff Member'
+  const roleDisplay = role ? ROLE_LABELS[role] : isSuperAdmin ? 'Super Admin' : 'Staff Member'
   const displayName = profile?.full_name || (user?.email ? user.email.split('@')[0] : 'Staff')
 
   return (
@@ -73,7 +175,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             <Building2 className="h-5 w-5 text-primary-300" />
           </div>
           <div>
-            <h1 className="text-base font-bold tracking-tight leading-tight">Hassan CRM</h1>
+            <h1 className="text-base font-bold tracking-tight leading-tight">Hassan OS</h1>
             <p className="text-[10px] text-primary-300 font-medium tracking-wider uppercase">
               Hassan Construction
             </p>
@@ -89,7 +191,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       </div>
 
       {/* Navigation */}
-      <nav className="mt-4 px-3 space-y-1">
+      <nav className="mt-4 px-3 space-y-1 overflow-y-auto max-h-[calc(100vh-12.5rem)]">
         {visibleNavigation.map((item) => (
           <NavLink
             key={item.name}
@@ -109,8 +211,13 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         ))}
       </nav>
 
+      {/* Notification Alert Bar & Footer */}
+      <div className="px-3 pb-2 absolute bottom-16 left-0 right-0">
+        <NotificationBell />
+      </div>
+
       {/* Footer / User Profile Card */}
-      <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/10 flex items-center justify-between">
+      <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/10 flex items-center justify-between bg-primary-950">
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-9 w-9 rounded-full bg-primary-800 border border-primary-700 flex items-center justify-center text-sm font-semibold shrink-0">
             {displayName.charAt(0).toUpperCase()}
@@ -118,7 +225,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           <div className="min-w-0">
             <p className="text-sm font-medium truncate text-white">{displayName}</p>
             <p className="text-xs text-primary-300 truncate flex items-center gap-1">
-              {isMasterAdmin && <Shield className="h-3 w-3 text-amber-400 shrink-0" />}
+              {isSuperAdmin && <Shield className="h-3 w-3 text-amber-400 shrink-0" />}
               {roleDisplay}
             </p>
           </div>

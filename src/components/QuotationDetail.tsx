@@ -255,6 +255,24 @@ export function QuotationDetail({
               </div>
             )}
 
+            {(quotation.overhead_amount ?? 0) > 0 && (
+              <div className="flex justify-between text-gray-600">
+                <span>Site Overheads ({quotation.overhead_pct ?? 0}%):</span>
+                <span className="font-mono">
+                  ₹{(quotation.overhead_amount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            )}
+
+            {(quotation.profit_amount ?? 0) > 0 && (
+              <div className="flex justify-between text-gray-600">
+                <span>Supervision & Profit ({quotation.profit_pct ?? 0}%):</span>
+                <span className="font-mono">
+                  ₹{(quotation.profit_amount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            )}
+
             {quotation.tax_rate > 0 && (
               <div className="flex justify-between text-gray-600">
                 <span>GST / Tax ({quotation.tax_rate}%):</span>

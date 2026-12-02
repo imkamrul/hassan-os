@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
-import type { Profile, CompanyRole, MembershipStatus } from '../types/profile'
+import { normalizeRole, type Profile, type CompanyRole, type MembershipStatus } from '../types/profile'
+import { sanitizeServiceError } from '../lib/postgrest'
 
 export interface ServiceResult<T> {
   data: T | null
@@ -10,6 +11,13 @@ function notConfigured<T>(fallback: T | null = null): ServiceResult<T> {
   return {
     data: fallback,
     error: 'Supabase is not configured. Add credentials to .env and restart.',
+  }
+}
+
+function normalizeProfileRecord(row: Profile): Profile {
+  return {
+    ...row,
+    role: normalizeRole(row.role) ?? 'employee',
   }
 }
 
@@ -29,14 +37,14 @@ export async function fetchMyProfile(): Promise<ServiceResult<Profile>> {
     .maybeSingle()
 
   if (error) {
-    return { data: null, error: error.message }
+    return { data: null, error: sanitizeServiceError(error, 'load profile', 'ProfileService') }
   }
 
-  return { data: data as Profile, error: null }
+  return { data: data ? normalizeProfileRecord(data as Profile) : null, error: null }
 }
 
 /**
- * Fetch all team member profiles (Master Admin or active staff)
+ * Fetch all team member profiles (Super Admin or Operations Manager)
  */
 export async function fetchAllProfiles(): Promise<ServiceResult<Profile[]>> {
   if (!isSupabaseConfigured || !supabase) return notConfigured([])
@@ -47,14 +55,37 @@ export async function fetchAllProfiles(): Promise<ServiceResult<Profile[]>> {
     .order('created_at', { ascending: true })
 
   if (error) {
-    return { data: null, error: error.message }
+    return { data: null, error: sanitizeServiceError(error, 'load team profiles', 'ProfileService') }
   }
 
-  return { data: (data as Profile[]) || [], error: null }
+  const normalized = ((data as Profile[]) || []).map(normalizeProfileRecord)
+  return { data: normalized, error: null }
 }
 
 /**
- * Update a profile's role, status, or designation (Master Admin only)
+ * Fetch active internal staff directory (safe for lead/task assignment selectors)
+ */
+export async function fetchActiveStaffDirectory(): Promise<ServiceResult<Profile[]>> {
+  if (!isSupabaseConfigured || !supabase) return notConfigured([])
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, email, role, status, designation')
+    .eq('status', 'active')
+    .order('full_name', { ascending: true })
+
+  if (error) {
+    return { data: null, error: sanitizeServiceError(error, 'load active staff', 'ProfileService') }
+  }
+
+  const normalized = ((data as Profile[]) || [])
+    .map(normalizeProfileRecord)
+    .filter((p) => p.role !== 'contractor' && p.role !== 'client')
+  return { data: normalized, error: null }
+}
+
+/**
+ * Update a profile's role, status, or designation (Super Admin only via RLS)
  */
 export async function updateStaffProfile(
   id: string,
@@ -84,14 +115,14 @@ export async function updateStaffProfile(
     .single()
 
   if (error) {
-    return { data: null, error: error.message }
+    return { data: null, error: sanitizeServiceError(error, 'update staff profile', 'ProfileService') }
   }
 
-  return { data: data as Profile, error: null }
+  return { data: normalizeProfileRecord(data as Profile), error: null }
 }
 
 /**
- * Remove/delete a staff profile (Master Admin only)
+ * Remove/delete a staff profile (Super Admin only via RLS)
  */
 export async function deleteStaffProfile(id: string): Promise<ServiceResult<boolean>> {
   if (!isSupabaseConfigured || !supabase) return notConfigured(false)
@@ -102,7 +133,7 @@ export async function deleteStaffProfile(id: string): Promise<ServiceResult<bool
     .eq('id', id)
 
   if (error) {
-    return { data: false, error: error.message }
+    return { data: false, error: sanitizeServiceError(error, 'remove staff account', 'ProfileService') }
   }
 
   return { data: true, error: null }

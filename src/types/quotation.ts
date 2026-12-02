@@ -31,6 +31,7 @@ export interface QuotationItem {
   updated_at: string
   user_id: string
   quotation_id: string
+  rate_library_id?: string | null
 
   item_order: number
   category: string
@@ -62,6 +63,11 @@ export interface Quotation {
 
   subtotal: number
   discount_amount: number
+  overhead_pct?: number
+  profit_pct?: number
+  overhead_amount?: number
+  profit_amount?: number
+  measurement_system?: 'imperial' | 'metric'
   tax_rate: number
   tax_amount: number
   grand_total: number

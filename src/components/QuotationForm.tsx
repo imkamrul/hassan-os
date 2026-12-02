@@ -1,10 +1,14 @@
-import { useState } from 'react'
-import { Plus, Trash2, IndianRupee, AlertCircle } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { Plus, Trash2, IndianRupee, AlertCircle, BookOpen, Calculator } from 'lucide-react'
 import type { Quotation, QuotationInsert, QuotationItemInsert, QuotationStatus } from '../types/quotation'
 import { QUOTATION_STATUSES, QUOTATION_ITEM_UNITS } from '../types/quotation'
+import type { RateLibraryItem } from '../types/rateLibrary'
 import { useCustomers } from '../hooks/useCustomers'
 import { useProjects } from '../hooks/useProjects'
 import { generateQuotationNumber } from '../services/quotationService'
+import { computeBoqTotals, type MeasurementSystem } from '../lib/engineeringCalculations'
+import { EngineeringCalculatorPanel } from './EngineeringCalculatorPanel'
+import { RateLibraryManagerModal } from './RateLibraryManagerModal'
 
 interface QuotationFormProps {
   initialQuotation?: Quotation
@@ -36,6 +40,17 @@ export function QuotationForm({
   const [discountAmount, setDiscountAmount] = useState<string>(
     initialQuotation?.discount_amount ? String(initialQuotation.discount_amount) : '0',
   )
+  const [overheadPct, setOverheadPct] = useState<string>(
+    initialQuotation?.overhead_pct ? String(initialQuotation.overhead_pct) : '0',
+  )
+  const [profitPct, setProfitPct] = useState<string>(
+    initialQuotation?.profit_pct ? String(initialQuotation.profit_pct) : '0',
+  )
+  const [measurementSystem, setMeasurementSystem] = useState<MeasurementSystem>(
+    initialQuotation?.measurement_system || 'imperial',
+  )
+  const [showCalculator, setShowCalculator] = useState(false)
+  const [showRatePicker, setShowRatePicker] = useState(false)
   const [taxRate, setTaxRate] = useState<string>(
     initialQuotation?.tax_rate ? String(initialQuotation.tax_rate) : '18',
   )
@@ -50,6 +65,7 @@ export function QuotationForm({
     initialQuotation?.items && initialQuotation.items.length > 0
       ? initialQuotation.items.map((i) => ({
           item_order: i.item_order,
+          rate_library_id: i.rate_library_id ?? null,
           category: i.category,
           description: i.description,
           quantity: i.quantity,
@@ -60,12 +76,13 @@ export function QuotationForm({
       : [
           {
             item_order: 1,
+            rate_library_id: null,
             category: 'Civil & Structure',
             description: 'Foundation & RCC Column construction',
             quantity: 1,
             unit: 'lumpsum',
-            unit_price: 150000,
-            amount: 150000,
+            unit_price: 0,
+            amount: 0,
           },
         ],
   )
@@ -82,10 +99,48 @@ export function QuotationForm({
       ...prev,
       {
         item_order: prev.length + 1,
+        rate_library_id: null,
         category: 'Material & Labor',
         description: '',
         quantity: 1,
         unit: 'sqft',
+        unit_price: 0,
+        amount: 0,
+      },
+    ])
+  }
+
+  const handlePickRateLibraryItem = (rate: RateLibraryItem) => {
+    setItems((prev) => [
+      ...prev,
+      {
+        item_order: prev.length + 1,
+        rate_library_id: rate.id,
+        category: rate.category,
+        description: rate.description ? `${rate.name} — ${rate.description}` : rate.name,
+        quantity: 1,
+        unit: rate.unit,
+        unit_price: Number(rate.unit_rate),
+        amount: Number(rate.unit_rate),
+      },
+    ])
+  }
+
+  const handleInsertFromCalculator = (calc: {
+    category: string
+    description: string
+    quantity: number
+    unit: string
+  }) => {
+    setItems((prev) => [
+      ...prev,
+      {
+        item_order: prev.length + 1,
+        rate_library_id: null,
+        category: calc.category,
+        description: calc.description,
+        quantity: calc.quantity,
+        unit: calc.unit,
         unit_price: 0,
         amount: 0,
       },
@@ -106,12 +161,20 @@ export function QuotationForm({
       const copy = [...prev]
       const current = { ...copy[index] }
 
-      if (field === 'quantity' || field === 'unit_price') {
-        const numVal = typeof val === 'string' ? parseFloat(val) || 0 : val
-        ;(current as any)[field] = numVal
-        current.amount = (field === 'quantity' ? numVal : current.quantity) * (field === 'unit_price' ? numVal : current.unit_price)
-      } else {
-        ;(current as any)[field] = val
+      if (field === 'quantity') {
+        const qty = typeof val === 'string' ? parseFloat(val) || 0 : Number(val) || 0
+        current.quantity = qty
+        current.amount = qty * current.unit_price
+      } else if (field === 'unit_price') {
+        const rate = typeof val === 'string' ? parseFloat(val) || 0 : Number(val) || 0
+        current.unit_price = rate
+        current.amount = current.quantity * rate
+      } else if (field === 'category') {
+        current.category = String(val)
+      } else if (field === 'description') {
+        current.description = String(val)
+      } else if (field === 'unit') {
+        current.unit = String(val)
       }
 
       copy[index] = current
@@ -119,13 +182,17 @@ export function QuotationForm({
     })
   }
 
-  // Calculate live totals
-  const subtotal = items.reduce((sum, item) => sum + item.amount, 0)
-  const discount = parseFloat(discountAmount) || 0
-  const taxable = Math.max(0, subtotal - discount)
-  const tax = parseFloat(taxRate) || 0
-  const taxAmount = (taxable * tax) / 100
-  const grandTotal = taxable + taxAmount
+  const boqTotals = useMemo(
+    () =>
+      computeBoqTotals({
+        items,
+        discountAmount: parseFloat(discountAmount) || 0,
+        overheadPct: parseFloat(overheadPct) || 0,
+        profitPct: parseFloat(profitPct) || 0,
+        taxRate: parseFloat(taxRate) || 0,
+      }),
+    [items, discountAmount, overheadPct, profitPct, taxRate],
+  )
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -157,11 +224,16 @@ export function QuotationForm({
       issue_date: issueDate,
       valid_until: validUntil || null,
       status,
-      subtotal,
-      discount_amount: discount,
-      tax_rate: tax,
-      tax_amount: taxAmount,
-      grand_total: grandTotal,
+      subtotal: boqTotals.subtotal,
+      discount_amount: boqTotals.discountAmount,
+      overhead_pct: parseFloat(overheadPct) || 0,
+      profit_pct: parseFloat(profitPct) || 0,
+      overhead_amount: boqTotals.overheadAmount,
+      profit_amount: boqTotals.profitAmount,
+      measurement_system: measurementSystem,
+      tax_rate: parseFloat(taxRate) || 0,
+      tax_amount: boqTotals.taxAmount,
+      grand_total: boqTotals.grandTotal,
       terms_conditions: terms.trim() || null,
       notes: notes.trim() || null,
     }
@@ -318,17 +390,43 @@ export function QuotationForm({
 
       {/* Line Items Section */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">Estimate Line Items</h3>
-          <button
-            type="button"
-            onClick={handleAddItem}
-            className="px-3 py-1.5 text-xs font-medium text-white bg-primary-950 rounded-lg hover:bg-primary-900 transition-colors inline-flex items-center gap-1.5"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Line Item
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">BOQ / Estimate Line Items</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCalculator((p) => !p)}
+              className="px-3 py-1.5 text-xs font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 inline-flex items-center gap-1.5"
+            >
+              <Calculator className="h-3.5 w-3.5" />
+              {showCalculator ? 'Hide Calculator' : 'Engineering Calculator'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRatePicker(true)}
+              className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Insert from Rate Library
+            </button>
+            <button
+              type="button"
+              onClick={handleAddItem}
+              className="px-3 py-1.5 text-xs font-medium text-white bg-primary-950 rounded-lg hover:bg-primary-900 transition-colors inline-flex items-center gap-1.5"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Custom Item
+            </button>
+          </div>
         </div>
+
+        {showCalculator && (
+          <EngineeringCalculatorPanel
+            unitSystem={measurementSystem}
+            onUnitSystemChange={setMeasurementSystem}
+            onInsertToBoq={handleInsertFromCalculator}
+          />
+        )}
 
         <div className="border border-gray-200 rounded-lg overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -449,11 +547,11 @@ export function QuotationForm({
           </div>
         </div>
 
-        <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-3">
+        <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-2.5">
           <div className="flex justify-between text-sm text-gray-700">
-            <span>Subtotal:</span>
+            <span>BOQ Subtotal:</span>
             <span className="font-mono font-semibold">
-              ₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              ₹{boqTotals.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </span>
           </div>
 
@@ -470,23 +568,57 @@ export function QuotationForm({
           </div>
 
           <div className="flex items-center justify-between gap-3 text-sm text-gray-700">
-            <span>GST / Tax (%):</span>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="any"
-              value={taxRate}
-              onChange={(e) => setTaxRate(e.target.value)}
-              className="w-28 text-right text-xs rounded border border-gray-300 p-1.5 font-mono focus:ring-1 focus:ring-primary-950"
-            />
+            <span>Site Overheads (%):</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono text-gray-500">
+                ₹{boqTotals.overheadAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={overheadPct}
+                onChange={(e) => setOverheadPct(e.target.value)}
+                className="w-20 text-right text-xs rounded border border-gray-300 p-1.5 font-mono focus:ring-1 focus:ring-primary-950"
+              />
+            </div>
           </div>
 
-          <div className="flex justify-between text-sm text-gray-700">
-            <span>Tax Amount:</span>
-            <span className="font-mono">
-              ₹{taxAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
+          <div className="flex items-center justify-between gap-3 text-sm text-gray-700">
+            <span>Contractor Profit (%):</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono text-gray-500">
+                ₹{boqTotals.profitAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={profitPct}
+                onChange={(e) => setProfitPct(e.target.value)}
+                className="w-20 text-right text-xs rounded border border-gray-300 p-1.5 font-mono focus:ring-1 focus:ring-primary-950"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 text-sm text-gray-700">
+            <span>GST / Tax (%):</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono text-gray-500">
+                ₹{boqTotals.taxAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="any"
+                value={taxRate}
+                onChange={(e) => setTaxRate(e.target.value)}
+                className="w-20 text-right text-xs rounded border border-gray-300 p-1.5 font-mono focus:ring-1 focus:ring-primary-950"
+              />
+            </div>
           </div>
 
           <div className="pt-3 border-t border-gray-300 flex justify-between items-center">
@@ -494,11 +626,17 @@ export function QuotationForm({
               <IndianRupee className="h-4 w-4" /> Grand Total:
             </span>
             <span className="text-xl font-bold font-mono text-primary-950">
-              ₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              ₹{boqTotals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </span>
           </div>
         </div>
       </div>
+
+      <RateLibraryManagerModal
+        open={showRatePicker}
+        onClose={() => setShowRatePicker(false)}
+        onPickItem={handlePickRateLibraryItem}
+      />
 
       {/* Action Buttons */}
       <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200">

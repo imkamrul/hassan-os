@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Save, X, AlertCircle } from 'lucide-react'
 import type { Lead, LeadInsert, LeadUpdate, LeadStatus } from '../types/lead'
-import { LEAD_STATUSES, LEAD_SOURCES, AVAILABLE_SERVICES, LOSS_REASONS } from '../types/lead'
+import { LEAD_STATUSES, LEAD_SOURCES, AVAILABLE_SERVICES, LOSS_REASONS, classifyLeadService } from '../types/lead'
+import { useActiveTeamDirectory } from '../hooks/useProjectWork'
 
 interface LeadFormProps {
   lead?: Lead | null
@@ -29,6 +30,7 @@ const ACTIVE_STATUSES: LeadStatus[] = [
 
 export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProps) {
   const isEdit = Boolean(lead)
+  const { staff: activeStaff } = useActiveTeamDirectory()
 
   const [form, setForm] = useState<LeadInsert>(() => {
     const today = new Date().toISOString().split('T')[0]
@@ -42,6 +44,8 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
         ? lead.services_required
         : [lead.service_required],
       service_other: lead.service_other ?? null,
+      service_category: lead.service_category ?? classifyLeadService(lead.services_required ?? [lead.service_required], lead.service_other),
+      assigned_to: lead.assigned_to ?? null,
       agreed_contract_value: lead.agreed_contract_value ?? null,
       lead_source: lead.lead_source,
       budget_min: lead.budget_min,
@@ -69,6 +73,8 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
       service_required: 'Turnkey Construction',
       services_required: ['Turnkey Construction'],
       service_other: null,
+      service_category: 'Turnkey',
+      assigned_to: null,
       agreed_contract_value: null,
       lead_source: 'Referral',
       budget_min: null,
@@ -173,8 +179,11 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
     setErrors(errs)
     if (Object.keys(errs).length > 0) return
 
-    // Clear loss_reason if status is not Lost
-    const data = { ...form }
+    // Clear loss_reason if status is not Lost and auto-classify service category
+    const data: LeadInsert = {
+      ...form,
+      service_category: classifyLeadService(form.services_required, form.service_other),
+    }
     if (data.status !== 'Lost') {
       data.loss_reason = null
     }
@@ -302,7 +311,7 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className={labelClass}>Lead Source *</label>
             <select
@@ -312,6 +321,21 @@ export function LeadForm({ lead, onSave, onCancel, saving, error }: LeadFormProp
             >
               {LEAD_SOURCES.map((s) => (
                 <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass}>Assign To Staff</label>
+            <select
+              value={form.assigned_to ?? ''}
+              onChange={(e) => updateField('assigned_to', e.target.value || null)}
+              className={inputClass}
+            >
+              <option value="">Unassigned (Company Pool)</option>
+              {activeStaff.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.full_name} ({member.role.replace('_', ' ')})
+                </option>
               ))}
             </select>
           </div>

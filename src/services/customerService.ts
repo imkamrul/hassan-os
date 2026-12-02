@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type { Customer, CustomerInsert, CustomerUpdate } from '../types/customer'
 import type { PostgrestError } from '@supabase/supabase-js'
+import { escapePostgrestSearch } from '../lib/postgrest'
 
 export interface ServiceResult<T> {
   data: T | null
@@ -52,8 +53,11 @@ export async function fetchCustomers(filters?: { search?: string }): Promise<Ser
     .order('created_at', { ascending: false })
 
   if (filters?.search) {
-    const s = `%${filters.search}%`
-    query = query.or(`name.ilike.${s},phone.ilike.${s},email.ilike.${s},address.ilike.${s}`)
+    const clean = escapePostgrestSearch(filters.search)
+    if (clean) {
+      const s = `%${clean}%`
+      query = query.or(`name.ilike.${s},phone.ilike.${s},email.ilike.${s},address.ilike.${s}`)
+    }
   }
 
   const { data, error } = await query

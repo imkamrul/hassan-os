@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Save, X, AlertCircle, AlertTriangle } from 'lucide-react'
-import type { Customer, CustomerInsert, CustomerUpdate } from '../types/customer'
+import type { Customer, CustomerInsert, CustomerUpdate, RelationshipStatus } from '../types/customer'
 import { checkCustomerPhoneExists } from '../services/customerService'
 
 interface CustomerFormProps {
@@ -26,6 +26,19 @@ export function CustomerForm({ customer, onSave, onCancel, saving, error }: Cust
     address: customer.address,
     notes: customer.notes,
     source_lead_id: customer.source_lead_id,
+    contact_id: customer.contact_id ?? null,
+    whatsapp: customer.whatsapp ?? null,
+    alt_phone: customer.alt_phone ?? null,
+    locality: customer.locality ?? null,
+    city: customer.city ?? null,
+    district: customer.district ?? null,
+    state: customer.state ?? 'Assam',
+    pincode: customer.pincode ?? null,
+    client_category: customer.client_category ?? null,
+    lead_source: customer.lead_source ?? null,
+    referred_by: customer.referred_by ?? null,
+    associated_projects_notes: customer.associated_projects_notes ?? null,
+    relationship_status: customer.relationship_status ?? 'Active',
   } : {
     name: '',
     phone: '',
@@ -33,6 +46,7 @@ export function CustomerForm({ customer, onSave, onCancel, saving, error }: Cust
     address: null,
     notes: null,
     source_lead_id: null,
+    relationship_status: 'Active',
   })
 
   const [errors, setErrors] = useState<FormErrors>({})
@@ -137,6 +151,31 @@ export function CustomerForm({ customer, onSave, onCancel, saving, error }: Cust
           </div>
 
           <div>
+            <label className={labelClass}>WhatsApp Number</label>
+            <input
+              type="tel"
+              value={form.whatsapp ?? ''}
+              onChange={(e) => updateField('whatsapp', e.target.value || null)}
+              className={inputClass}
+              placeholder="e.g. +91 98765 43210"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Relationship Status</label>
+            <select
+              value={form.relationship_status ?? 'Active'}
+              onChange={(e) => updateField('relationship_status', e.target.value as RelationshipStatus)}
+              className={inputClass}
+            >
+              <option value="Active">Active</option>
+              <option value="Previous Client">Previous Client</option>
+              <option value="Prospective">Prospective</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div>
             <label className={labelClass}>Email Address</label>
             <input
               type="email"
@@ -148,13 +187,57 @@ export function CustomerForm({ customer, onSave, onCancel, saving, error }: Cust
           </div>
 
           <div>
+            <label className={labelClass}>District</label>
+            <input
+              type="text"
+              value={form.district ?? ''}
+              onChange={(e) => updateField('district', e.target.value || null)}
+              className={inputClass}
+              placeholder="e.g. Morigaon"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>PIN Code</label>
+            <input
+              type="text"
+              value={form.pincode ?? ''}
+              onChange={(e) => updateField('pincode', e.target.value || null)}
+              className={inputClass}
+              placeholder="e.g. 782105"
+            />
+          </div>
+
+          <div>
+            <label className={labelClass}>Referred By</label>
+            <input
+              type="text"
+              value={form.referred_by ?? ''}
+              onChange={(e) => updateField('referred_by', e.target.value || null)}
+              className={inputClass}
+              placeholder="Optional referrer name"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
             <label className={labelClass}>Site / Residential Address</label>
             <input
               type="text"
               value={form.address ?? ''}
               onChange={(e) => updateField('address', e.target.value || null)}
               className={inputClass}
-              placeholder="e.g. Zoo Road, Guwahati, Assam"
+              placeholder="e.g. Morigaon Town, Morigaon, Assam - 782105"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className={labelClass}>Associated Project Reference</label>
+            <input
+              type="text"
+              value={form.associated_projects_notes ?? ''}
+              onChange={(e) => updateField('associated_projects_notes', e.target.value || null)}
+              className={inputClass}
+              placeholder="e.g. Dalbari Residential Project"
             />
           </div>
 

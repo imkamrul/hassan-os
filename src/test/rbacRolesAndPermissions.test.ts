@@ -1,8 +1,13 @@
 import { describe, it, expect } from 'vitest'
-
-// Emulation of the 5 company roles and permission matrix
-type CompanyRole = 'master_admin' | 'manager' | 'site_engineer' | 'accountant' | 'sales_office'
-type MembershipStatus = 'pending_approval' | 'active' | 'suspended' | 'deactivated'
+import {
+  ALL_COMPANY_ROLES,
+  normalizeRole,
+  isInternalStaffRole,
+  canViewFinancialsRole,
+  canManageFinancialsRole,
+  type CompanyRole,
+  type MembershipStatus,
+} from '../types/profile'
 
 interface UserProfile {
   id: string
@@ -17,106 +22,97 @@ interface ProjectStaffAllocation {
   is_active: boolean
 }
 
-// Emulation of SQL helper functions in Migration 013
-function isMasterAdmin(user: UserProfile): boolean {
-  return user.role === 'master_admin' && user.status === 'active'
-}
-
-function isStaffActive(user: UserProfile): boolean {
-  return user.status === 'active'
-}
-
 function hasProjectAccess(
   user: UserProfile,
   projectId: string,
-  allocations: ProjectStaffAllocation[],
-  projectCreatorId: string
+  allocations: ProjectStaffAllocation[]
 ): boolean {
   if (user.status !== 'active') return false
-
-  // 1. Master Admin and Accountant have company-wide access
-  if (['master_admin', 'accountant'].includes(user.role)) return true
-
-  // 2. Project creator fallback
-  if (projectCreatorId === user.id) return true
-
-  // 3. Explicit project staff assignment (for Manager or Site Engineer)
+  if (['super_admin', 'operations_manager', 'accountant', 'procurement_manager'].includes(user.role)) {
+    return true
+  }
+  if (!isInternalStaffRole(user.role)) return false
   return allocations.some(
     (a) => a.project_id === projectId && a.user_id === user.id && a.is_active
   )
 }
 
-function canViewFinancials(user: UserProfile): boolean {
-  if (user.status !== 'active') return false
-  // Only Master Admin, Manager, and Accountant can inspect project contract value and quotation totals
-  return ['master_admin', 'manager', 'accountant'].includes(user.role)
-}
-
-describe('Migration 013 — Roles, Permissions & RBAC Logic', () => {
-  const masterAdmin: UserProfile = {
+describe('Phase 1 RBAC — 11-Role Normalization & Permissions', () => {
+  const superAdmin: UserProfile = {
     id: 'user-admin-1',
     full_name: 'Er. Kamrul Hassan',
-    role: 'master_admin',
+    role: 'super_admin',
     status: 'active',
   }
-
-  const siteEngineer: UserProfile = {
+  const civilEngineer: UserProfile = {
     id: 'user-engineer-2',
-    full_name: 'Biren Das (Site Engineer)',
-    role: 'site_engineer',
+    full_name: 'Biren Das',
+    role: 'civil_engineer',
     status: 'active',
   }
-
-  const pendingStaff: UserProfile = {
-    id: 'user-unapproved-3',
-    full_name: 'New Applicant',
-    role: 'sales_office',
-    status: 'pending_approval',
-  }
-
   const accountant: UserProfile = {
-    id: 'user-accountant-4',
+    id: 'user-accountant-3',
     full_name: 'Accounts Incharge',
     role: 'accountant',
     status: 'active',
   }
+  const pendingStaff: UserProfile = {
+    id: 'user-pending-4',
+    full_name: 'Applicant',
+    role: 'employee',
+    status: 'pending_approval',
+  }
+  const suspendedManager: UserProfile = {
+    id: 'user-susp-5',
+    full_name: 'Former Manager',
+    role: 'project_manager',
+    status: 'suspended',
+  }
 
   const allocations: ProjectStaffAllocation[] = [
-    { project_id: 'proj-guwahati-101', user_id: 'user-engineer-2', is_active: true },
-    { project_id: 'proj-morigaon-202', user_id: 'user-engineer-2', is_active: false }, // Inactive assignment
+    { project_id: 'proj-101', user_id: 'user-engineer-2', is_active: true },
+    { project_id: 'proj-202', user_id: 'user-engineer-2', is_active: false },
   ]
 
-  it('correctly identifies Master Admin', () => {
-    expect(isMasterAdmin(masterAdmin)).toBe(true)
-    expect(isMasterAdmin(siteEngineer)).toBe(false)
-    expect(isMasterAdmin(pendingStaff)).toBe(false)
+  it('supports all 11 canonical roles and maps legacy 5-role values safely', () => {
+    expect(ALL_COMPANY_ROLES).toHaveLength(11)
+    expect(normalizeRole('master_admin')).toBe('super_admin')
+    expect(normalizeRole('manager')).toBe('project_manager')
+    expect(normalizeRole('site_engineer')).toBe('civil_engineer')
+    expect(normalizeRole('sales_office')).toBe('sales_executive')
+    expect(normalizeRole('procurement_manager')).toBe('procurement_manager')
+    expect(normalizeRole('unknown_role')).toBeNull()
   })
 
-  it('locks out pending or unapproved accounts from staff activity', () => {
-    expect(isStaffActive(masterAdmin)).toBe(true)
-    expect(isStaffActive(siteEngineer)).toBe(true)
-    expect(isStaffActive(pendingStaff)).toBe(false)
-    expect(hasProjectAccess(pendingStaff, 'proj-guwahati-101', allocations, 'user-admin-1')).toBe(false)
+  it('separates internal staff from external contractor and client roles', () => {
+    expect(isInternalStaffRole('super_admin')).toBe(true)
+    expect(isInternalStaffRole('site_supervisor')).toBe(true)
+    expect(isInternalStaffRole('contractor')).toBe(false)
+    expect(isInternalStaffRole('client')).toBe(false)
   })
 
-  it('enforces project-level isolation for Site Engineers', () => {
-    // Has active allocation to proj-guwahati-101
-    expect(hasProjectAccess(siteEngineer, 'proj-guwahati-101', allocations, 'user-admin-1')).toBe(true)
-
-    // Inactive allocation on proj-morigaon-202
-    expect(hasProjectAccess(siteEngineer, 'proj-morigaon-202', allocations, 'user-admin-1')).toBe(false)
-
-    // No allocation on proj-nagaon-303
-    expect(hasProjectAccess(siteEngineer, 'proj-nagaon-303', allocations, 'user-admin-1')).toBe(false)
-
-    // Master Admin has universal access
-    expect(hasProjectAccess(masterAdmin, 'proj-nagaon-303', allocations, 'user-admin-1')).toBe(true)
+  it('enforces project-level isolation and blocks pending/suspended accounts', () => {
+    expect(hasProjectAccess(civilEngineer, 'proj-101', allocations)).toBe(true)
+    expect(hasProjectAccess(civilEngineer, 'proj-202', allocations)).toBe(false)
+    expect(hasProjectAccess(civilEngineer, 'proj-999', allocations)).toBe(false)
+    expect(hasProjectAccess(superAdmin, 'proj-999', allocations)).toBe(true)
+    expect(hasProjectAccess(accountant, 'proj-999', allocations)).toBe(true)
+    expect(hasProjectAccess(pendingStaff, 'proj-101', allocations)).toBe(false)
+    expect(hasProjectAccess(suspendedManager, 'proj-101', allocations)).toBe(false)
   })
 
-  it('restricts financial visibility: Site Engineers cannot view company billing/financials', () => {
-    expect(canViewFinancials(masterAdmin)).toBe(true)
-    expect(canViewFinancials(accountant)).toBe(true)
-    expect(canViewFinancials(siteEngineer)).toBe(false)
-    expect(canViewFinancials(pendingStaff)).toBe(false)
+  it('restricts financial visibility and write management cleanly', () => {
+    expect(canViewFinancialsRole('super_admin')).toBe(true)
+    expect(canViewFinancialsRole('operations_manager')).toBe(true)
+    expect(canViewFinancialsRole('project_manager')).toBe(true)
+    expect(canViewFinancialsRole('accountant')).toBe(true)
+    expect(canViewFinancialsRole('civil_engineer')).toBe(false)
+    expect(canViewFinancialsRole('site_supervisor')).toBe(false)
+    expect(canViewFinancialsRole('sales_executive')).toBe(false)
+
+    expect(canManageFinancialsRole('super_admin')).toBe(true)
+    expect(canManageFinancialsRole('accountant')).toBe(true)
+    expect(canManageFinancialsRole('project_manager')).toBe(false)
+    expect(canManageFinancialsRole('civil_engineer')).toBe(false)
   })
 })

@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type { Lead, LeadInsert, LeadUpdate } from '../types/lead'
 import type { PostgrestError } from '@supabase/supabase-js'
+import { escapePostgrestSearch } from '../lib/postgrest'
 
 /** Standard result wrapper for all service calls */
 export interface ServiceResult<T> {
@@ -67,8 +68,11 @@ export async function fetchLeads(filters?: {
   }
 
   if (filters?.search) {
-    const s = `%${filters.search}%`
-    query = query.or(`name.ilike.${s},phone.ilike.${s},email.ilike.${s},address.ilike.${s}`)
+    const clean = escapePostgrestSearch(filters.search)
+    if (clean) {
+      const s = `%${clean}%`
+      query = query.or(`name.ilike.${s},phone.ilike.${s},email.ilike.${s},address.ilike.${s}`)
+    }
   }
 
   const { data, error } = await query

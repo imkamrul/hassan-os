@@ -1,8 +1,14 @@
 import { useEffect, useState, useCallback, type ReactNode } from 'react'
 import type { User, Session } from '@supabase/supabase-js'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
-import { AuthContext } from './authContextDefinition'
-import type { Profile } from '../types/profile'
+import { AuthContext, type SignUpMetadata } from './authContextDefinition'
+import {
+  normalizeRole,
+  isInternalStaffRole,
+  canViewFinancialsRole,
+  canManageFinancialsRole,
+  type Profile,
+} from '../types/profile'
 import { fetchMyProfile } from '../services/profileService'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -18,7 +24,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const res = await fetchMyProfile()
     if (res.data) {
-      setProfile(res.data)
+      const normalizedRole = normalizeRole(res.data.role)
+      setProfile({
+        ...res.data,
+        role: normalizedRole ?? 'employee',
+      })
     } else {
       setProfile(null)
     }
@@ -69,9 +79,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error ? error.message : null }
   }
 
-  const signUp = async (email: string, password: string) => {
+  const signUp = async (email: string, password: string, metadata?: SignUpMetadata) => {
     if (!supabase) return { error: 'Supabase is not configured' }
-    const { data, error } = await supabase.auth.signUp({ email, password })
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: metadata?.full_name?.trim() || undefined,
+          phone: metadata?.phone?.trim() || undefined,
+        },
+      },
+    })
     if (error) return { error: error.message }
     const needsEmailVerification = !data.session
     return { error: null, needsEmailVerification }
@@ -83,10 +102,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null)
   }
 
-  const role = profile?.role ?? null
-  const isMasterAdmin = profile?.role === 'master_admin' && profile?.status === 'active'
-  const isActiveStaff = profile?.status === 'active'
+  const role = normalizeRole(profile?.role)
+  const isSuperAdmin = role === 'super_admin' && profile?.status === 'active'
+  const isMasterAdmin = isSuperAdmin
+  const isActiveStaff = profile?.status === 'active' && isInternalStaffRole(role)
   const isPendingApproval = profile?.status === 'pending_approval'
+  const isSuspended = profile?.status === 'suspended'
+  const isDeactivated = profile?.status === 'deactivated'
+  const canViewFinancials = profile?.status === 'active' && canViewFinancialsRole(role)
+  const canManageFinancials = profile?.status === 'active' && canManageFinancialsRole(role)
 
   return (
     <AuthContext.Provider
@@ -96,8 +120,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         role,
         isMasterAdmin,
+        isSuperAdmin,
         isActiveStaff,
         isPendingApproval,
+        isSuspended,
+        isDeactivated,
+        canViewFinancials,
+        canManageFinancials,
         loading,
         refreshProfile,
         signIn,

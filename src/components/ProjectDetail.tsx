@@ -1,12 +1,25 @@
 import { useState } from 'react'
 import {
   Building2, MapPin, Calendar, IndianRupee, ArrowLeft, Edit, Trash2, Clock, CheckCircle2, User,
-  HardHat, Plus, AlertCircle, Phone, X
+  HardHat, Plus, AlertCircle, Phone, X, Users, ListChecks, Kanban, Wallet, CloudSun
 } from 'lucide-react'
-import type { Project } from '../types/project'
+import { formatWorkflowLabel, type Project } from '../types/project'
+import { ROLE_LABELS } from '../types/profile'
 import type { Contractor, ProjectContractorInsert, RateUnit, AssignmentStatus } from '../types/contractor'
+import type { Invoice, Payment } from '../types/payment'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 import { useProjectAssignments, useAssignmentMutations, useContractors } from '../hooks/useContractors'
+import { useProjectWork } from '../hooks/useProjectWork'
+import { useFinanceData } from '../hooks/useFinanceData'
+import { useSiteReports } from '../hooks/useSiteReports'
+import { allocateProjectStaff, removeProjectStaff } from '../services/projectWorkService'
+import { ProjectMilestonesTimeline } from './ProjectMilestonesTimeline'
+import { ProjectTaskBoard } from './ProjectTaskBoard'
+import { ProjectFinanceLedger } from './ProjectFinanceLedger'
+import { FinanceDocumentModal } from './FinanceDocumentModal'
+import { SiteReportsList } from './SiteReportsList'
+import { SiteReportComposerModal } from './SiteReportComposerModal'
 
 interface ProjectDetailProps {
   project: Project
@@ -41,9 +54,45 @@ function formatDate(d: string | null): string {
 }
 
 export function ProjectDetail({ project, onEdit, onDelete, onBack, deleting }: ProjectDetailProps) {
+  const { role, canViewFinancials, canManageFinancials } = useAuth()
   const { assignments, loading: assignmentsLoading, reload: reloadAssignments } = useProjectAssignments(project.id)
   const { contractors } = useContractors({ isActive: true })
   const { assign, update: updateAssignment, remove: removeAssignment, saving: assignmentActionLoading, error: assignmentMutationError } = useAssignmentMutations()
+  const {
+    milestones,
+    tasks,
+    staffAllocations,
+    teamDirectory,
+    reload: reloadProjectWork,
+  } = useProjectWork(project.id)
+  const {
+    payments: finPayments,
+    expenses: finExpenses,
+    invoices: finInvoices,
+    allocations: finAllocations,
+    reload: reloadFinance,
+  } = useFinanceData(project.id, canViewFinancials)
+  const { reports: siteReports, reload: reloadSiteReports } = useSiteReports(project.id)
+
+  const [activeTab, setActiveTab] = useState<'overview' | 'milestones' | 'tasks' | 'reports' | 'finance'>('overview')
+  const [showSiteReportComposer, setShowSiteReportComposer] = useState(false)
+  const canSubmitSiteReport = Boolean(
+    role && ['super_admin', 'operations_manager', 'project_manager', 'civil_engineer', 'site_supervisor'].includes(role)
+  )
+  const canDeleteSiteReport = Boolean(role && ['super_admin', 'operations_manager'].includes(role))
+  const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null)
+  const [previewPayment, setPreviewPayment] = useState<Payment | null>(null)
+
+  const [showStaffModal, setShowStaffModal] = useState(false)
+  const [selectedStaffUserId, setSelectedStaffUserId] = useState('')
+  const [allocatedRole, setAllocatedRole] = useState('Site Engineer')
+  const [staffBusy, setStaffBusy] = useState(false)
+  const [staffError, setStaffError] = useState<string | null>(null)
+
+  const completedMilestones = milestones.filter((m) => m.status === 'Completed').length
+  const overallProgress = milestones.length > 0
+    ? Math.round((completedMilestones / milestones.length) * 100)
+    : (project.progress_pct ?? 0)
 
   const [showAssignModal, setShowAssignModal] = useState(false)
   const [selectedContractorId, setSelectedContractorId] = useState('')
@@ -106,6 +155,38 @@ export function ProjectDetail({ project, onEdit, onDelete, onBack, deleting }: P
     }
   }
 
+  const handleAllocateStaff = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedStaffUserId) {
+      setStaffError('Please select a staff member.')
+      return
+    }
+    setStaffBusy(true)
+    setStaffError(null)
+    const { error } = await allocateProjectStaff({
+      project_id: project.id,
+      user_id: selectedStaffUserId,
+      allocated_role: allocatedRole.trim() || 'Site Engineer',
+    })
+    setStaffBusy(false)
+    if (error) {
+      setStaffError(error)
+      return
+    }
+    setSelectedStaffUserId('')
+    setAllocatedRole('Site Engineer')
+    setShowStaffModal(false)
+    reloadProjectWork()
+  }
+
+  const handleRemoveStaff = async (allocationId: string) => {
+    if (!window.confirm('Remove this team member from the project site?')) return
+    setStaffBusy(true)
+    await removeProjectStaff(allocationId)
+    setStaffBusy(false)
+    reloadProjectWork()
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -125,12 +206,18 @@ export function ProjectDetail({ project, onEdit, onDelete, onBack, deleting }: P
                 {project.project_code}
               </span>
             </div>
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex flex-wrap items-center gap-2 mt-1">
               <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusBadge(project.status)}`}>
                 {project.status}
               </span>
               <span className="text-xs text-gray-500 capitalize">
                 Type: {project.project_type}
+              </span>
+              <span className="text-xs font-medium bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full">
+                {formatWorkflowLabel(project.service_workflow)}
+              </span>
+              <span className="text-xs font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">
+                {overallProgress}% Complete
               </span>
             </div>
           </div>
@@ -155,7 +242,160 @@ export function ProjectDetail({ project, onEdit, onDelete, onBack, deleting }: P
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Phase 2 Navigation Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('overview')}
+          className={`px-3.5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+            activeTab === 'overview'
+              ? 'bg-primary-950 text-white'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          <Building2 className="h-4 w-4" />
+          Overview & Crew
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('milestones')}
+          className={`px-3.5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+            activeTab === 'milestones'
+              ? 'bg-primary-950 text-white'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          <ListChecks className="h-4 w-4" />
+          Milestones & Timeline
+          <span className={`text-xs px-1.5 py-0.5 rounded-full ${activeTab === 'milestones' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'}`}>
+            {milestones.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('tasks')}
+          className={`px-3.5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+            activeTab === 'tasks'
+              ? 'bg-primary-950 text-white'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          <Kanban className="h-4 w-4" />
+          Task Board
+          <span className={`text-xs px-1.5 py-0.5 rounded-full ${activeTab === 'tasks' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'}`}>
+            {tasks.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('reports')}
+          className={`px-3.5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+            activeTab === 'reports'
+              ? 'bg-primary-950 text-white'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          <CloudSun className="h-4 w-4" />
+          Site Reports
+          <span className={`text-xs px-1.5 py-0.5 rounded-full ${activeTab === 'reports' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'}`}>
+            {siteReports.length}
+          </span>
+        </button>
+        {canViewFinancials && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('finance')}
+            className={`px-3.5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+              activeTab === 'finance'
+                ? 'bg-primary-950 text-white'
+                : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            <Wallet className="h-4 w-4" />
+            Finance & Ledger
+          </button>
+        )}
+      </div>
+
+      {activeTab === 'milestones' && (
+        <ProjectMilestonesTimeline
+          projectId={project.id}
+          serviceWorkflow={project.service_workflow}
+          milestones={milestones}
+          onReload={reloadProjectWork}
+        />
+      )}
+
+      {activeTab === 'tasks' && (
+        <ProjectTaskBoard
+          projectId={project.id}
+          tasks={tasks}
+          milestones={milestones}
+          teamDirectory={teamDirectory}
+          onReload={reloadProjectWork}
+        />
+      )}
+
+      {activeTab === 'reports' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-gray-900">Daily Site Reports · {project.project_code}</h2>
+              <p className="text-xs text-gray-500">Weather, crew counts, materials used, blockers, and timestamped site photos.</p>
+            </div>
+            {canSubmitSiteReport && (
+              <button
+                type="button"
+                onClick={() => setShowSiteReportComposer(true)}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-primary-950 rounded-lg hover:bg-primary-900 inline-flex items-center gap-1.5"
+              >
+                <Plus className="h-4 w-4" />
+                Submit Report
+              </button>
+            )}
+          </div>
+          <SiteReportsList
+            reports={siteReports}
+            canDelete={canDeleteSiteReport}
+            onReload={reloadSiteReports}
+          />
+          <SiteReportComposerModal
+            open={showSiteReportComposer}
+            projects={[project]}
+            fixedProjectId={project.id}
+            onClose={() => setShowSiteReportComposer(false)}
+            onCreated={reloadSiteReports}
+          />
+        </div>
+      )}
+
+      {activeTab === 'finance' && canViewFinancials && (
+        <>
+          <ProjectFinanceLedger
+            project={project}
+            payments={finPayments}
+            invoices={finInvoices}
+            expenses={finExpenses}
+            allocations={finAllocations}
+            canManageFinancials={canManageFinancials}
+            onReload={reloadFinance}
+            onPrintInvoice={(inv) => setPreviewInvoice(inv)}
+            onPrintPayment={(pay) => setPreviewPayment(pay)}
+          />
+          <FinanceDocumentModal
+            invoice={previewInvoice}
+            payment={previewPayment}
+            onClose={() => {
+              setPreviewInvoice(null)
+              setPreviewPayment(null)
+            }}
+          />
+        </>
+      )}
+
+      {activeTab === 'overview' && (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Customer & Location */}
         <div className="bg-white rounded-xl border border-gray-200 p-5">
           <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Client & Site</h2>
@@ -194,23 +434,38 @@ export function ProjectDetail({ project, onEdit, onDelete, onBack, deleting }: P
           </dl>
         </div>
 
-        {/* Financial & Contract */}
+        {/* Financial & Execution Progress */}
         <div className="bg-white rounded-xl border border-gray-200 p-5">
-          <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Contract & Financials</h2>
+          <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Execution & Contract</h2>
           <dl className="space-y-3">
-            <div className="flex items-start gap-3">
-              <IndianRupee className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
-              <div>
-                <dt className="text-xs text-gray-400">Contract Value</dt>
-                <dd className="text-xl font-bold text-gray-900">{formatCurrency(project.contract_value)}</dd>
+            {canViewFinancials && (
+              <div className="flex items-start gap-3">
+                <IndianRupee className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                <div>
+                  <dt className="text-xs text-gray-400">Contract Value</dt>
+                  <dd className="text-xl font-bold text-gray-900">{formatCurrency(project.contract_value)}</dd>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-start gap-3">
               <Clock className="h-4 w-4 text-gray-400 mt-0.5 shrink-0" />
               <div>
                 <dt className="text-xs text-gray-400">Current Phase</dt>
                 <dd className="text-sm font-medium text-gray-900">{project.status}</dd>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-xs text-gray-500 mb-1">
+                <span>Milestone Progress</span>
+                <span className="font-semibold text-gray-900">{overallProgress}%</span>
+              </div>
+              <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-600 rounded-full transition-all"
+                  style={{ width: `${overallProgress}%` }}
+                />
               </div>
             </div>
           </dl>
@@ -256,6 +511,69 @@ export function ProjectDetail({ project, onEdit, onDelete, onBack, deleting }: P
           <p className="text-sm text-gray-700 whitespace-pre-wrap">{project.notes}</p>
         </div>
       )}
+
+      {/* Site Team Allocations (Internal Engineers & Supervisors) */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <Users className="h-5 w-5 text-primary-700" />
+            <h2 className="text-base font-bold text-gray-900">Site Team Allocations</h2>
+            <span className="text-xs bg-primary-50 text-primary-700 font-semibold px-2 py-0.5 rounded-full">
+              {staffAllocations.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setStaffError(null)
+              setShowStaffModal(true)
+            }}
+            className="px-3 py-1.5 text-xs font-medium text-white bg-primary-950 rounded-lg hover:bg-primary-900 transition-colors inline-flex items-center gap-1.5"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Allocate Staff
+          </button>
+        </div>
+
+        {staffAllocations.length === 0 ? (
+          <div className="py-6 text-center bg-gray-50 rounded-lg border border-dashed border-gray-200">
+            <p className="text-sm font-medium text-gray-700">No internal site staff allocated yet</p>
+            <p className="text-xs text-gray-500 mt-1">
+              Allocate project managers, civil engineers, or site supervisors to grant project access under RLS.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {staffAllocations.map((allocation) => {
+              const member = teamDirectory.find((u) => u.id === allocation.user_id)
+              return (
+                <div
+                  key={allocation.id}
+                  className="flex items-center justify-between gap-2 p-3 rounded-lg border border-gray-200 bg-gray-50/60"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-gray-900 truncate">
+                      {member?.full_name || 'Assigned Team Member'}
+                    </p>
+                    <p className="text-xs text-gray-500 truncate">
+                      {allocation.allocated_role}
+                      {member ? ` · ${ROLE_LABELS[member.role] || member.role}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveStaff(allocation.id)}
+                    disabled={staffBusy}
+                    className="text-xs text-red-600 hover:text-red-800 px-2 py-1 rounded hover:bg-red-50 transition-colors shrink-0 disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Assigned Contractors / Masons Section */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -519,6 +837,87 @@ export function ProjectDetail({ project, onEdit, onDelete, onBack, deleting }: P
             </form>
           </div>
         </div>
+      )}
+
+      {/* Allocate Internal Staff Modal */}
+      {showStaffModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white rounded-xl shadow-xl border border-gray-200 w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 bg-gray-50">
+              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                <Users className="h-5 w-5 text-primary-700" />
+                Allocate Staff to Project
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowStaffModal(false)}
+                className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAllocateStaff} className="p-5 space-y-4">
+              {staffError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{staffError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                  Team Member <span className="text-red-500">*</span>
+                </label>
+                <select
+                  required
+                  value={selectedStaffUserId}
+                  onChange={(e) => setSelectedStaffUserId(e.target.value)}
+                  className="w-full text-sm rounded-lg border border-gray-300 p-2.5 focus:ring-2 focus:ring-primary-950"
+                >
+                  <option value="">Select active staff member...</option>
+                  {teamDirectory.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.full_name} — {member.designation || ROLE_LABELS[member.role] || member.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
+                  Site Role
+                </label>
+                <input
+                  type="text"
+                  value={allocatedRole}
+                  onChange={(e) => setAllocatedRole(e.target.value)}
+                  placeholder="e.g. Site Engineer, Project Manager, Supervisor"
+                  className="w-full text-sm rounded-lg border border-gray-300 p-2.5 focus:ring-2 focus:ring-primary-950"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-200">
+                <button
+                  type="button"
+                  onClick={() => setShowStaffModal(false)}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={staffBusy}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-primary-950 rounded-lg hover:bg-primary-900 disabled:opacity-50"
+                >
+                  {staffBusy ? 'Allocating...' : 'Allocate Staff'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+        </>
       )}
 
       {/* Metadata */}

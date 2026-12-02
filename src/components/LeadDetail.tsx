@@ -1,14 +1,17 @@
+import { useState } from 'react'
 import {
   Phone, Mail, MapPin, Calendar, IndianRupee,
   FileText, Tag, ArrowLeft, Edit, Trash2, Clock,
   CheckCircle2, XCircle, AlertTriangle, UserCheck, Check,
-  CreditCard, FileSignature, Building2, ExternalLink
+  CreditCard, FileSignature, Building2, ExternalLink, CalendarPlus, X,
 } from 'lucide-react'
-import type { Lead } from '../types/lead'
+import { classifyLeadService, type Lead } from '../types/lead'
 import { Link } from 'react-router-dom'
+import { createFollowUp } from '../services/followUpService'
 
 interface LeadDetailProps {
   lead: Lead
+  assignedStaffName?: string | null
   onEdit: () => void
   onDelete: () => void
   onBack: () => void
@@ -55,11 +58,43 @@ function isOverdue(d: string | null): boolean {
 }
 
 export function LeadDetail({
-  lead, onEdit, onDelete, onBack, onConvert, onMarkLost, onReopen, isConverted, converting, deleting,
+  lead, assignedStaffName, onEdit, onDelete, onBack, onConvert, onMarkLost, onReopen, isConverted, converting, deleting,
 }: LeadDetailProps) {
   const isPaymentTriggered = Boolean(lead.payment_received && lead.payment_amount && lead.payment_amount > 0)
   const isAgreementTriggered = Boolean(lead.agreement_status === 'signed' && lead.agreement_signed_date)
   const canConvert = isPaymentTriggered || isAgreementTriggered
+  const category = lead.service_category || classifyLeadService(lead.services_required ?? [lead.service_required], lead.service_other)
+
+  const [showFollowUpModal, setShowFollowUpModal] = useState(false)
+  const [fuTitle, setFuTitle] = useState(`Follow up with ${lead.name}`)
+  const [fuDate, setFuDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [fuPriority, setFuPriority] = useState<'Low' | 'Medium' | 'High' | 'Urgent'>('Medium')
+  const [fuNotes, setFuNotes] = useState('')
+  const [fuSaving, setFuSaving] = useState(false)
+  const [fuFeedback, setFuFeedback] = useState<string | null>(null)
+
+  const handleScheduleFollowUp = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!fuTitle.trim() || !fuDate) return
+    setFuSaving(true)
+    const res = await createFollowUp({
+      title: fuTitle.trim(),
+      due_date: fuDate,
+      due_time: null,
+      status: 'Pending',
+      priority: fuPriority,
+      notes: fuNotes.trim() || null,
+      lead_id: lead.id,
+      customer_id: lead.converted_customer_id ?? null,
+      project_id: lead.converted_project_id ?? null,
+    })
+    setFuSaving(false)
+    if (res.data) {
+      setShowFollowUpModal(false)
+      setFuNotes('')
+      setFuFeedback('Follow-up scheduled in Follow-ups module.')
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -75,10 +110,18 @@ export function LeadDetail({
           </button>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">{lead.name}</h1>
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex flex-wrap items-center gap-2 mt-1">
               <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusColor(lead.status)}`}>
                 {lead.status}
               </span>
+              <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                {category}
+              </span>
+              {assignedStaffName && (
+                <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
+                  Owner: {assignedStaffName}
+                </span>
+              )}
               {isConverted && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary-100 text-primary-800">
                   <Check className="h-3 w-3" /> Converted Customer
@@ -132,6 +175,13 @@ export function LeadDetail({
           )}
 
           <button
+            onClick={() => setShowFollowUpModal(true)}
+            className="px-3 py-2 text-sm font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors inline-flex items-center gap-1.5"
+          >
+            <CalendarPlus className="h-4 w-4" />
+            Schedule Follow-up
+          </button>
+          <button
             onClick={onEdit}
             className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors inline-flex items-center gap-1.5"
           >
@@ -148,6 +198,13 @@ export function LeadDetail({
           </button>
         </div>
       </div>
+
+      {fuFeedback && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-medium text-emerald-800 flex items-center justify-between">
+          <span>{fuFeedback}</span>
+          <Link to="/follow-ups" className="underline font-semibold">View Follow-ups</Link>
+        </div>
+      )}
 
       {/* Conversion & Agreement Tracking Card */}
       <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
@@ -449,6 +506,83 @@ export function LeadDetail({
         <span>Updated: {formatDate(lead.updated_at)}</span>
         <span className="font-mono">ID: {lead.id.slice(0, 8)}</span>
       </div>
+
+      {/* Quick Schedule Follow-up Modal */}
+      {showFollowUpModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-xl border border-gray-200 max-w-md w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-gray-900">Schedule Follow-up</h3>
+              <button onClick={() => setShowFollowUpModal(false)} className="p-1 text-gray-400 hover:text-gray-600">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleScheduleFollowUp} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Task / Call Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={fuTitle}
+                  onChange={(e) => setFuTitle(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Due Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={fuDate}
+                    onChange={(e) => setFuDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Priority</label>
+                  <select
+                    value={fuPriority}
+                    onChange={(e) => setFuPriority(e.target.value as 'Low' | 'Medium' | 'High' | 'Urgent')}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  >
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Notes</label>
+                <textarea
+                  rows={2}
+                  value={fuNotes}
+                  onChange={(e) => setFuNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  placeholder="Optional agenda or reminder notes..."
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowFollowUpModal(false)}
+                  className="px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={fuSaving}
+                  className="px-3 py-1.5 text-xs font-medium text-white bg-primary-950 rounded-lg hover:bg-primary-900 disabled:opacity-50"
+                >
+                  {fuSaving ? 'Saving...' : 'Save Follow-up'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

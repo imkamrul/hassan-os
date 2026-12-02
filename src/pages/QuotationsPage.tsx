@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import {
-  FileText, Plus, Search, Filter, Eye, Edit, Trash2,
+  FileText, Plus, Search, Filter, Eye, Edit, Trash2, BookOpen,
 } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { useQuotations, useQuotation, useQuotationMutations } from '../hooks/useQuotations'
 import { QuotationForm } from '../components/QuotationForm'
 import { QuotationDetail } from '../components/QuotationDetail'
+import { RateLibraryManagerModal } from '../components/RateLibraryManagerModal'
 import type { Quotation, QuotationInsert, QuotationItemInsert, QuotationStatus } from '../types/quotation'
 import { QUOTATION_STATUSES } from '../types/quotation'
 
@@ -14,6 +15,7 @@ export function QuotationsPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [showForm, setShowForm] = useState(false)
+  const [showRateLibrary, setShowRateLibrary] = useState(false)
   const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null)
   const [viewingQuotationId, setViewingQuotationId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -99,20 +101,35 @@ export function QuotationsPage() {
     <>
       <div className="print:hidden">
         <PageHeader
-          title="Quotations & Estimates"
-          description="Create itemized quotes, print client estimates, and track customer approvals."
+          title="BOQ, Estimation & Quotations"
+          description="Create itemized BOQs from your configurable Rate Library, run Metric/Imperial calculators, and export PDF quotes."
         >
           {!showForm && !viewingQuotationId && (
-            <button
-              onClick={handleOpenCreate}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-950 rounded-lg hover:bg-primary-900 transition-colors inline-flex items-center gap-2"
-            >
-              <Plus className="h-4 w-4" />
-              New Quotation
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRateLibrary(true)}
+                className="px-3.5 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors inline-flex items-center gap-2"
+              >
+                <BookOpen className="h-4 w-4 text-primary-700" />
+                Rate Library
+              </button>
+              <button
+                onClick={handleOpenCreate}
+                className="px-4 py-2 text-sm font-medium text-white bg-primary-950 rounded-lg hover:bg-primary-900 transition-colors inline-flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4" />
+                New BOQ / Quote
+              </button>
+            </div>
           )}
         </PageHeader>
       </div>
+
+      <RateLibraryManagerModal
+        open={showRateLibrary}
+        onClose={() => setShowRateLibrary(false)}
+      />
 
       {showForm ? (
         <QuotationForm

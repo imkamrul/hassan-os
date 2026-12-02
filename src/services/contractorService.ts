@@ -2,12 +2,16 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type {
   Contractor,
   ContractorInsert,
+  ContractorRating,
+  ContractorRatingInsert,
   ContractorUpdate,
   ProjectContractor,
   ProjectContractorInsert,
   ProjectContractorUpdate,
 } from '../types/contractor'
+import type { Expense } from '../types/payment'
 import type { PostgrestError } from '@supabase/supabase-js'
+import { escapePostgrestSearch } from '../lib/postgrest'
 
 export interface ServiceResult<T> {
   data: T | null
@@ -68,9 +72,10 @@ export async function fetchContractors(filters?: {
   }
 
   if (filters?.district && filters.district !== 'All') {
-    // Matches if either service_area string contains the district name OR service_districts array contains it
-    const d = filters.district
-    query = query.or(`service_area.ilike.%${d}%,service_districts.cs.{${d}}`)
+    const d = escapePostgrestSearch(filters.district)
+    if (d) {
+      query = query.or(`service_area.ilike.%${d}%,service_districts.cs.{${d}}`)
+    }
   }
 
   if (filters?.isActive !== undefined) {
@@ -78,8 +83,11 @@ export async function fetchContractors(filters?: {
   }
 
   if (filters?.search) {
-    const s = `%${filters.search}%`
-    query = query.or(`name.ilike.${s},trade.ilike.${s},trade_other.ilike.${s},phone.ilike.${s},service_area.ilike.${s}`)
+    const clean = escapePostgrestSearch(filters.search)
+    if (clean) {
+      const s = `%${clean}%`
+      query = query.or(`name.ilike.${s},trade.ilike.${s},trade_other.ilike.${s},phone.ilike.${s},service_area.ilike.${s}`)
+    }
   }
 
   const { data, error } = await query
@@ -283,4 +291,76 @@ export async function removeProjectAssignment(id: string): Promise<ServiceResult
     return { data: false, error: sanitizeContractorError(error, 'remove contractor assignment') }
   }
   return { data: true, error: null }
+}
+
+// ----------------------------------------------------------------------------
+// Contractor Ratings & Site Payout History
+// ----------------------------------------------------------------------------
+export async function fetchContractorRatings(
+  contractorId: string
+): Promise<ServiceResult<ContractorRating[]>> {
+  if (!isSupabaseConfigured || !supabase) return notConfigured<ContractorRating[]>([])
+
+  const { data, error } = await supabase
+    .from('contractor_ratings')
+    .select(`
+      *,
+      project:projects ( id, name, project_code )
+    `)
+    .eq('contractor_id', contractorId)
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') {
+      return { data: [], error: null }
+    }
+    return { data: null, error: sanitizeContractorError(error, 'load contractor ratings') }
+  }
+  return { data: (data as ContractorRating[]) || [], error: null }
+}
+
+export async function createContractorRating(
+  payload: ContractorRatingInsert
+): Promise<ServiceResult<ContractorRating>> {
+  if (!isSupabaseConfigured || !supabase) return notConfigured()
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { data: null, error: 'You must be signed in.' }
+
+  const { data, error } = await supabase
+    .from('contractor_ratings')
+    .insert({ ...payload, user_id: user.id })
+    .select(`
+      *,
+      project:projects ( id, name, project_code )
+    `)
+    .single()
+
+  if (error) {
+    return { data: null, error: sanitizeContractorError(error, 'save performance rating') }
+  }
+  return { data: data as ContractorRating, error: null }
+}
+
+export async function fetchContractorPayouts(
+  contractorId: string
+): Promise<ServiceResult<Expense[]>> {
+  if (!isSupabaseConfigured || !supabase) return notConfigured<Expense[]>([])
+
+  const { data, error } = await supabase
+    .from('expenses')
+    .select(`
+      *,
+      project:projects ( id, name, project_code )
+    `)
+    .eq('contractor_id', contractorId)
+    .order('expense_date', { ascending: false })
+
+  if (error) {
+    if (error.code === '42501') {
+      return { data: [], error: null }
+    }
+    return { data: null, error: sanitizeContractorError(error, 'load contractor payouts') }
+  }
+  return { data: (data as Expense[]) || [], error: null }
 }

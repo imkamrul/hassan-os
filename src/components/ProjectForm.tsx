@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Save, X, AlertCircle } from 'lucide-react'
-import type { Project, ProjectInsert, ProjectUpdate, ProjectType, ProjectStatus } from '../types/project'
-import { PROJECT_STATUSES, PROJECT_TYPES } from '../types/project'
+import type { Project, ProjectInsert, ProjectUpdate, ProjectType, ProjectStatus, ServiceWorkflow } from '../types/project'
+import { PROJECT_STATUSES, PROJECT_TYPES, SERVICE_WORKFLOWS, generateProjectCodeHint } from '../types/project'
 import type { Customer } from '../types/customer'
 
 interface ProjectFormProps {
   project?: Project | null
   customers: Customer[]
+  existingProjectCount?: number
   onSave: (data: ProjectInsert | ProjectUpdate) => Promise<boolean>
   onCancel: () => void
   saving: boolean
@@ -22,7 +23,15 @@ interface FormErrors {
   dates?: string
 }
 
-export function ProjectForm({ project, customers, onSave, onCancel, saving, error }: ProjectFormProps) {
+export function ProjectForm({
+  project,
+  customers,
+  existingProjectCount = 0,
+  onSave,
+  onCancel,
+  saving,
+  error,
+}: ProjectFormProps) {
   const isEdit = Boolean(project)
 
   const [form, setForm] = useState<ProjectInsert>(() => project ? {
@@ -30,6 +39,8 @@ export function ProjectForm({ project, customers, onSave, onCancel, saving, erro
     project_code: project.project_code,
     customer_id: project.customer_id,
     project_type: project.project_type,
+    service_workflow: project.service_workflow ?? 'turnkey',
+    progress_pct: project.progress_pct ?? 0,
     site_address: project.site_address,
     description: project.description,
     contract_value: project.contract_value,
@@ -40,9 +51,11 @@ export function ProjectForm({ project, customers, onSave, onCancel, saving, erro
     notes: project.notes,
   } : {
     name: '',
-    project_code: `HC-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+    project_code: generateProjectCodeHint(existingProjectCount),
     customer_id: customers.length > 0 ? customers[0].id : '',
     project_type: 'residential',
+    service_workflow: 'turnkey',
+    progress_pct: 0,
     site_address: '',
     description: null,
     contract_value: 0,
@@ -181,6 +194,21 @@ export function ProjectForm({ project, customers, onSave, onCancel, saving, erro
               {PROJECT_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {t.charAt(0).toUpperCase() + t.slice(1)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={labelClass}>Service Workflow *</label>
+            <select
+              value={form.service_workflow ?? 'turnkey'}
+              onChange={(e) => updateField('service_workflow', e.target.value as ServiceWorkflow)}
+              className={inputClass}
+            >
+              {SERVICE_WORKFLOWS.map((wf) => (
+                <option key={wf.value} value={wf.value}>
+                  {wf.label}
                 </option>
               ))}
             </select>

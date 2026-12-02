@@ -1,12 +1,19 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
-  Wrench, Phone, Mail, MapPin, IndianRupee, ArrowLeft, Edit, Trash2, FolderKanban, Plus, X, AlertCircle,
+  Wrench, Phone, Mail, MapPin, IndianRupee, ArrowLeft, Edit, Trash2, FolderKanban, Plus, X, AlertCircle, Star,
 } from 'lucide-react'
-import type { Contractor, ProjectContractor, ProjectContractorInsert, RateUnit, AssignmentStatus } from '../types/contractor'
+import type { Contractor, ContractorRating, ProjectContractor, ProjectContractorInsert, RateUnit, AssignmentStatus } from '../types/contractor'
+import type { Expense } from '../types/payment'
 import { ASSIGNMENT_STATUSES, RATE_UNITS } from '../types/contractor'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 import { useContractorAssignments, useAssignmentMutations } from '../hooks/useContractors'
 import { useProjects } from '../hooks/useProjects'
+import {
+  fetchContractorRatings,
+  createContractorRating,
+  fetchContractorPayouts,
+} from '../services/contractorService'
 import { ConfirmDialog } from './ConfirmDialog'
 
 interface ContractorDetailProps {
@@ -31,9 +38,63 @@ function formatDate(d: string | null) {
 }
 
 export function ContractorDetail({ contractor, onEdit, onDelete, onBack, deleting }: ContractorDetailProps) {
+  const { canViewFinancials } = useAuth()
   const { assignments, loading: assignmentsLoading, reload } = useContractorAssignments(contractor.id)
   const { projects } = useProjects()
   const { assign, remove, saving: assignmentSaving } = useAssignmentMutations()
+
+  const [ratings, setRatings] = useState<ContractorRating[]>([])
+  const [payouts, setPayouts] = useState<Expense[]>([])
+  const [showRatingModal, setShowRatingModal] = useState(false)
+  const [rProjectId, setRProjectId] = useState('')
+  const [rQuality, setRQuality] = useState(5)
+  const [rTimeliness, setRTimeliness] = useState(5)
+  const [rSafety, setRSafety] = useState(5)
+  const [rNotes, setRNotes] = useState('')
+  const [ratingBusy, setRatingBusy] = useState(false)
+
+  const reloadOpsHistory = useCallback(async () => {
+    const [ratRes, payRes] = await Promise.all([
+      fetchContractorRatings(contractor.id),
+      canViewFinancials ? fetchContractorPayouts(contractor.id) : Promise.resolve({ data: [] as Expense[], error: null }),
+    ])
+    if (ratRes.data) setRatings(ratRes.data)
+    if (payRes.data) setPayouts(payRes.data)
+  }, [contractor.id, canViewFinancials])
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      fetchContractorRatings(contractor.id),
+      canViewFinancials ? fetchContractorPayouts(contractor.id) : Promise.resolve({ data: [] as Expense[], error: null }),
+    ]).then(([ratRes, payRes]) => {
+      if (cancelled) return
+      if (ratRes.data) setRatings(ratRes.data)
+      if (payRes.data) setPayouts(payRes.data)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [contractor.id, canViewFinancials])
+
+  async function handleSaveRating(e: React.FormEvent) {
+    e.preventDefault()
+    setRatingBusy(true)
+    const res = await createContractorRating({
+      contractor_id: contractor.id,
+      project_id: rProjectId || null,
+      quality_score: rQuality,
+      timeliness_score: rTimeliness,
+      safety_score: rSafety,
+      review_notes: rNotes.trim() || null,
+    })
+    setRatingBusy(false)
+    if (res.data) {
+      setShowRatingModal(false)
+      setRNotes('')
+      await reloadOpsHistory()
+    }
+  }
 
   const [showAssignModal, setShowAssignModal] = useState(false)
   const [deleteAssignTarget, setDeleteAssignTarget] = useState<ProjectContractor | null>(null)
@@ -108,16 +169,25 @@ export function ContractorDetail({ contractor, onEdit, onDelete, onBack, deletin
             <ArrowLeft className="h-5 w-5 text-gray-600" />
           </button>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold text-gray-900">{contractor.name}</h1>
               <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
                 contractor.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700'
               }`}>
                 {contractor.is_active ? 'Active & Available' : 'Inactive'}
               </span>
-              <span className="text-xs text-gray-400 capitalize bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-full">
-                {contractor.entity_type}
+              <span className="text-xs text-gray-600 capitalize bg-gray-100 px-2 py-0.5 rounded-full">
+                {contractor.party_type || 'contractor'} · {contractor.entity_type}
               </span>
+              {(ratings.length > 0 || (contractor.rating_count ?? 0) > 0) && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
+                  <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+                  {ratings.length > 0
+                    ? (ratings.reduce((s, r) => s + Number(r.overall_score), 0) / ratings.length).toFixed(1)
+                    : Number(contractor.rating_avg || 0).toFixed(1)}
+                  {' '}({ratings.length || contractor.rating_count})
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
               <span className="font-medium text-primary-900">{specializationDisplay}</span>
@@ -426,6 +496,143 @@ export function ContractorDetail({ contractor, onEdit, onDelete, onBack, deletin
                   className="px-4 py-2 text-xs font-medium text-white bg-primary-950 rounded-lg hover:bg-primary-900 disabled:opacity-50"
                 >
                   {assignmentSaving ? 'Assigning...' : 'Confirm Assignment'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Performance Ratings & Financial Payouts */}
+      <div className={`grid grid-cols-1 ${canViewFinancials ? 'lg:grid-cols-2' : ''} gap-6`}>
+        <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+                <Star className="h-4 w-4 text-amber-500" />
+                Performance Ratings ({ratings.length})
+              </h2>
+              <p className="text-xs text-gray-500">Quality, timeliness & safety track record.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowRatingModal(true)}
+              className="px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Rate Work
+            </button>
+          </div>
+
+          {ratings.length === 0 ? (
+            <p className="text-xs text-gray-500 italic py-4">No performance reviews recorded yet.</p>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {ratings.map((r) => (
+                <div key={r.id} className="py-2.5 space-y-1 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-gray-900">
+                      Overall: {Number(r.overall_score).toFixed(1)} / 5.0
+                    </span>
+                    <span className="text-gray-400">{formatDate(r.created_at)}</span>
+                  </div>
+                  <div className="text-[11px] text-gray-500">
+                    Quality: {r.quality_score}/5 · Timeliness: {r.timeliness_score}/5 · Safety: {r.safety_score}/5
+                    {r.project ? ` · ${r.project.project_code}` : ''}
+                  </div>
+                  {r.review_notes && <p className="text-gray-700">{r.review_notes}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {canViewFinancials && (
+          <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-gray-900">Disbursed Payout Vouchers</h2>
+                <p className="text-xs text-gray-500">
+                  Total paid across projects:{' '}
+                  <strong className="font-mono text-gray-900">
+                    ₹{payouts.reduce((s, p) => s + Number(p.amount), 0).toLocaleString('en-IN')}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            {payouts.length === 0 ? (
+              <p className="text-xs text-gray-500 italic py-4">No expense vouchers linked to this party yet.</p>
+            ) : (
+              <div className="divide-y divide-gray-100 max-h-60 overflow-y-auto">
+                {payouts.map((p) => (
+                  <div key={p.id} className="py-2.5 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-mono font-semibold text-gray-900">{p.voucher_number}</span>
+                      <span className="text-gray-500 ml-2">{formatDate(p.expense_date)}</span>
+                      {p.project && (
+                        <div className="text-[11px] text-gray-500">{p.project.name}</div>
+                      )}
+                    </div>
+                    <span className="font-mono font-bold text-rose-600">
+                      ₹{Number(p.amount).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Rate Contractor Performance Modal */}
+      {showRatingModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="text-base font-semibold text-gray-900">Rate Contractor Performance</h3>
+              <button type="button" onClick={() => setShowRatingModal(false)} className="text-gray-400 hover:text-gray-600">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveRating} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium text-gray-700 mb-1">Project (Optional)</label>
+                <select
+                  value={rProjectId}
+                  onChange={(e) => setRProjectId(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                >
+                  <option value="">General review</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.project_code} — {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-medium text-gray-700 mb-1">Quality (1-5)</label>
+                  <input type="number" min="1" max="5" value={rQuality} onChange={(e) => setRQuality(Number(e.target.value))} className="w-full px-2.5 py-2 border border-gray-300 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-medium text-gray-700 mb-1">Timeliness (1-5)</label>
+                  <input type="number" min="1" max="5" value={rTimeliness} onChange={(e) => setRTimeliness(Number(e.target.value))} className="w-full px-2.5 py-2 border border-gray-300 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-medium text-gray-700 mb-1">Safety (1-5)</label>
+                  <input type="number" min="1" max="5" value={rSafety} onChange={(e) => setRSafety(Number(e.target.value))} className="w-full px-2.5 py-2 border border-gray-300 rounded-lg" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-gray-700 mb-1">Review Notes</label>
+                <textarea rows={2} value={rNotes} onChange={(e) => setRNotes(e.target.value)} placeholder="Workmanship, curing discipline, punctuality..." className="w-full px-3 py-2 border border-gray-300 rounded-lg" />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <button type="button" onClick={() => setShowRatingModal(false)} className="px-3 py-2 border border-gray-300 rounded-lg text-gray-700">Cancel</button>
+                <button type="submit" disabled={ratingBusy} className="px-4 py-2 bg-primary-950 text-white rounded-lg font-semibold disabled:opacity-50">
+                  {ratingBusy ? 'Saving...' : 'Submit Review'}
                 </button>
               </div>
             </form>

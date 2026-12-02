@@ -9,7 +9,9 @@ import { ProjectDetail } from '../components/ProjectDetail'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useProjects, useProjectMutations } from '../hooks/useProjects'
 import { useCustomers } from '../hooks/useCustomers'
-import { PROJECT_STATUSES, type Project, type ProjectInsert, type ProjectUpdate } from '../types/project'
+import { formatWorkflowLabel, PROJECT_STATUSES, type Project, type ProjectInsert, type ProjectUpdate } from '../types/project'
+import { seedWorkflowMilestones } from '../services/projectWorkService'
+import { useAuth } from '../context/useAuth'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 type View = 'list' | 'add' | 'edit' | 'detail'
@@ -37,6 +39,7 @@ function formatDate(d: string | null): string {
 }
 
 export function ProjectsPage() {
+  const { canViewFinancials } = useAuth()
   const [view, setView] = useState<View>('list')
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null)
@@ -68,6 +71,7 @@ export function ProjectsPage() {
     if (view === 'add') {
       const res = await create(data as ProjectInsert)
       if (res) {
+        await seedWorkflowMilestones(res.id, res.service_workflow)
         setView('list')
         reload()
         return true
@@ -127,6 +131,7 @@ export function ProjectsPage() {
         <div className="bg-white rounded-xl border border-gray-200 p-5 sm:p-6">
           <ProjectForm
             customers={customers}
+            existingProjectCount={projects.length}
             onSave={handleSave}
             onCancel={goToList}
             saving={saving}
@@ -269,6 +274,12 @@ export function ProjectsPage() {
                     <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold ${statusBadge(p.status)}`}>
                       {p.status}
                     </span>
+                    <span className="shrink-0 px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">
+                      {formatWorkflowLabel(p.service_workflow)}
+                    </span>
+                    <span className="shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
+                      {p.progress_pct ?? 0}% complete
+                    </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
@@ -280,9 +291,11 @@ export function ProjectsPage() {
                     <span className="inline-flex items-center gap-1 text-xs text-gray-500">
                       <MapPin className="h-3 w-3" /> {p.site_address}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-xs text-gray-900 font-medium">
-                      <IndianRupee className="h-3 w-3 text-emerald-600" /> {formatCurrency(p.contract_value)}
-                    </span>
+                    {canViewFinancials && (
+                      <span className="inline-flex items-center gap-1 text-xs text-gray-900 font-medium">
+                        <IndianRupee className="h-3 w-3 text-emerald-600" /> {formatCurrency(p.contract_value)}
+                      </span>
+                    )}
                     {p.planned_completion_date && (
                       <span className="inline-flex items-center gap-1 text-xs text-gray-400">
                         <Calendar className="h-3 w-3" /> Due: {formatDate(p.planned_completion_date)}

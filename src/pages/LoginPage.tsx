@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { Building2, Lock, Mail, AlertCircle, ArrowRight, ShieldAlert, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 export function LoginPage() {
-  const { signIn, signUp } = useAuth()
+  const { user, signIn, signUp } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -13,6 +14,10 @@ export function LoginPage() {
   const [showInviteRequest, setShowInviteRequest] = useState(false)
   const [inviteName, setInviteName] = useState('')
   const [invitePhone, setInvitePhone] = useState('')
+
+  if (user) {
+    return <Navigate to="/dashboard" replace />
+  }
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -31,17 +36,33 @@ export function LoginPage() {
     e.preventDefault()
     setError(null)
     setNotice(null)
-    setLoading(true)
 
-    const res = await signUp(email, password)
+    const trimmedName = inviteName.trim()
+    const phoneDigits = invitePhone.replace(/\D/g, '')
+    if (trimmedName.length < 2) {
+      setError('Full name must be at least 2 characters.')
+      return
+    }
+    if (phoneDigits.length < 10) {
+      setError('Please enter a valid 10-digit mobile number.')
+      return
+    }
+
+    setLoading(true)
+    const res = await signUp(email.trim(), password, {
+      full_name: trimmedName,
+      phone: invitePhone.trim(),
+    })
     setLoading(false)
     if (res.error) {
       setError(res.error)
     } else {
       setNotice(
-        'Staff access request submitted! Your account is created in pending status and must be approved by Master Admin (Er. Kamrul Hassan) before login.'
+        'Staff access request submitted! Your account is created in pending status and must be approved by the Super Admin (Er. Kamrul Hassan) before login.'
       )
       setShowInviteRequest(false)
+      setInviteName('')
+      setInvitePhone('')
       setPassword('')
     }
   }
@@ -53,10 +74,10 @@ export function LoginPage() {
           <Building2 className="h-8 w-8 text-primary-300" />
         </div>
         <h2 className="text-2xl font-bold tracking-tight text-gray-900">
-          Hassan Construction CRM
+          Hassan OS
         </h2>
         <p className="mt-1 text-sm text-gray-500">
-          Exclusive Internal Company Management Portal
+          Hassan Construction — Staff &amp; Client Portal
         </p>
       </div>
 
@@ -86,7 +107,7 @@ export function LoginPage() {
             <form onSubmit={handleSignIn} className="space-y-5">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Company Email Address
+                  Email Address
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />

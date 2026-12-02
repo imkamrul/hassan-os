@@ -1,9 +1,18 @@
+/**
+ * Canonical 11 Hassan OS roles (Migration 016)
+ */
 export type CompanyRole =
-  | 'master_admin'
-  | 'manager'
-  | 'site_engineer'
+  | 'super_admin'
+  | 'operations_manager'
+  | 'project_manager'
+  | 'civil_engineer'
+  | 'site_supervisor'
   | 'accountant'
-  | 'sales_office'
+  | 'sales_executive'
+  | 'procurement_manager'
+  | 'employee'
+  | 'contractor'
+  | 'client'
 
 export type MembershipStatus =
   | 'pending_approval'
@@ -41,12 +50,36 @@ export interface ProjectStaff {
   profile?: Profile
 }
 
+export const ALL_COMPANY_ROLES: CompanyRole[] = [
+  'super_admin',
+  'operations_manager',
+  'project_manager',
+  'civil_engineer',
+  'site_supervisor',
+  'accountant',
+  'sales_executive',
+  'procurement_manager',
+  'employee',
+  'contractor',
+  'client',
+]
+
+export const ASSIGNABLE_STAFF_ROLES: CompanyRole[] = ALL_COMPANY_ROLES.filter(
+  (r) => r !== 'super_admin'
+)
+
 export const ROLE_LABELS: Record<CompanyRole, string> = {
-  master_admin: 'Master Admin / Owner',
-  manager: 'Construction Manager',
-  site_engineer: 'Site Engineer',
+  super_admin: 'Super Admin / Owner',
+  operations_manager: 'Operations Manager',
+  project_manager: 'Project Manager',
+  civil_engineer: 'Civil Engineer',
+  site_supervisor: 'Site Supervisor',
   accountant: 'Accountant',
-  sales_office: 'Sales & Office Staff',
+  sales_executive: 'Sales Executive',
+  procurement_manager: 'Procurement Manager',
+  employee: 'Employee / Staff',
+  contractor: 'Contractor Partner',
+  client: 'Client Portal User',
 }
 
 export const STATUS_LABELS: Record<MembershipStatus, string> = {
@@ -54,4 +87,42 @@ export const STATUS_LABELS: Record<MembershipStatus, string> = {
   active: 'Active',
   suspended: 'Suspended',
   deactivated: 'Deactivated',
+}
+
+const LEGACY_ROLE_MAP: Record<string, CompanyRole> = {
+  master_admin: 'super_admin',
+  manager: 'project_manager',
+  site_engineer: 'civil_engineer',
+  sales_office: 'sales_executive',
+}
+
+/**
+ * Normalizes legacy 5-role DB strings into the canonical 11-role Hassan OS values.
+ */
+export function normalizeRole(rawRole?: string | null): CompanyRole | null {
+  if (!rawRole) return null
+  if (rawRole in LEGACY_ROLE_MAP) {
+    return LEGACY_ROLE_MAP[rawRole]
+  }
+  if ((ALL_COMPANY_ROLES as string[]).includes(rawRole)) {
+    return rawRole as CompanyRole
+  }
+  return null
+}
+
+export function isInternalStaffRole(role: CompanyRole | null): boolean {
+  return Boolean(role && role !== 'contractor' && role !== 'client')
+}
+
+export function canViewFinancialsRole(role: CompanyRole | null): boolean {
+  return Boolean(
+    role &&
+      (['super_admin', 'operations_manager', 'project_manager', 'accountant'] as CompanyRole[]).includes(
+        role
+      )
+  )
+}
+
+export function canManageFinancialsRole(role: CompanyRole | null): boolean {
+  return Boolean(role && (role === 'super_admin' || role === 'accountant'))
 }

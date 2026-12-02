@@ -1,4 +1,5 @@
 import { Menu, Building2 } from 'lucide-react'
+import { NotificationBell } from './NotificationBell'
 
 interface MobileHeaderProps {
   onMenuClick: () => void
@@ -16,9 +17,9 @@ export function MobileHeader({ onMenuClick }: MobileHeaderProps) {
       </button>
       <div className="flex items-center gap-2">
         <Building2 className="h-5 w-5 text-primary-300" />
-        <span className="font-semibold text-sm">Hassan CRM</span>
+        <span className="font-semibold text-sm">Hassan OS</span>
       </div>
-      <div className="w-9" /> {/* Spacer for centering */}
+      <NotificationBell compact />
     </header>
   )
 }

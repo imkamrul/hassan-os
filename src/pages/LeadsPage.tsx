@@ -10,10 +10,11 @@ import { LeadForm } from '../components/LeadForm'
 import { LeadDetail } from '../components/LeadDetail'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useLeads, useLeadMutations } from '../hooks/useLeads'
-import { LEAD_STATUSES, LOSS_REASONS } from '../types/lead'
+import { LEAD_STATUSES, LOSS_REASONS, classifyLeadService } from '../types/lead'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { getCustomerBySourceLeadId } from '../services/customerService'
 import { convertLeadToClientAndProject } from '../services/leadService'
+import { useActiveTeamDirectory } from '../hooks/useProjectWork'
 import type { Lead, LeadInsert, LeadUpdate } from '../types/lead'
 
 type View = 'list' | 'add' | 'edit' | 'detail'
@@ -81,6 +82,15 @@ export function LeadsPage() {
     status: statusFilter,
   })
   const { create, update, remove, saving, error: mutationError, clearError } = useLeadMutations()
+  const { staff: activeStaff } = useActiveTeamDirectory()
+
+  const staffNameById = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const s of activeStaff) {
+      map[s.id] = s.full_name
+    }
+    return map
+  }, [activeStaff])
 
   // Check if selected lead was converted
   useEffect(() => {
@@ -293,6 +303,7 @@ export function LeadsPage() {
 
         <LeadDetail
           lead={selectedLead}
+          assignedStaffName={selectedLead.assigned_to ? staffNameById[selectedLead.assigned_to] : null}
           onEdit={() => openEdit()}
           onDelete={() => setDeleteTarget(selectedLead)}
           onBack={goToList}
@@ -534,11 +545,19 @@ export function LeadsPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {/* Lead info */}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
                     <h3 className="text-base font-semibold text-gray-900 truncate">{lead.name}</h3>
                     <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold ${statusBadgeColor(lead.status)}`}>
                       {lead.status}
                     </span>
+                    <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+                      {lead.service_category || classifyLeadService(lead.services_required ?? [lead.service_required], lead.service_other)}
+                    </span>
+                    {lead.assigned_to && staffNameById[lead.assigned_to] && (
+                      <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-700">
+                        Owner: {staffNameById[lead.assigned_to]}
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
                     <span className="inline-flex items-center gap-1">

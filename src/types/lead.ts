@@ -59,6 +59,43 @@ export const AVAILABLE_SERVICES = [
   'Other',
 ] as const
 
+export const SERVICE_CATEGORIES = [
+  'Building Construction',
+  'Turnkey',
+  'House Planning',
+  'Structural Design',
+  'Estimation',
+  'Interior',
+  'Renovation',
+  'Consultancy',
+] as const
+
+export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number]
+
+/**
+ * Classifies one or more CRM services into one of the 8 canonical Hassan OS categories.
+ */
+export function classifyLeadService(
+  services: string[] | string | null | undefined,
+  serviceOther?: string | null
+): ServiceCategory {
+  const list = Array.isArray(services) ? services : services ? [services] : []
+  const text = `${list.join(' ')} ${serviceOther ?? ''}`.toLowerCase()
+
+  if (text.includes('turnkey')) return 'Turnkey'
+  if (text.includes('plan') || text.includes('architect') || text.includes('drawing')) {
+    return 'House Planning'
+  }
+  if (text.includes('structur')) return 'Structural Design'
+  if (text.includes('boq') || text.includes('estimat')) return 'Estimation'
+  if (text.includes('interior')) return 'Interior'
+  if (text.includes('renovat') || text.includes('remodel')) return 'Renovation'
+  if (text.includes('supervis') || text.includes('consult') || text.includes('permission') || text.includes('management')) {
+    return 'Consultancy'
+  }
+  return 'Building Construction'
+}
+
 export type AvailableService = (typeof AVAILABLE_SERVICES)[number]
 
 /** Legacy construction services for backward compatibility */
@@ -95,8 +132,10 @@ export interface Lead {
   service_required: string
   services_required?: string[] | null
   service_other?: string | null
+  service_category?: string | null
   agreed_contract_value?: number | null
   lead_source: LeadSource
+  assigned_to?: string | null
   budget_min: number | null
   budget_max: number | null
   expected_start_date: string | null

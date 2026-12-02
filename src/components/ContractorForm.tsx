@@ -41,6 +41,8 @@ export function ContractorForm({ contractor, onSave, onCancel, saving, error }: 
         rate_unit: contractor.rate_unit,
         is_active: contractor.is_active,
         notes: contractor.notes,
+        party_type: contractor.party_type || 'contractor',
+        gstin: contractor.gstin || null,
       }
     }
 
@@ -58,6 +60,8 @@ export function ContractorForm({ contractor, onSave, onCancel, saving, error }: 
       rate_unit: 'per_day',
       is_active: true,
       notes: null,
+      party_type: 'contractor',
+      gstin: null,
     }
   })
 
@@ -173,6 +177,32 @@ export function ContractorForm({ contractor, onSave, onCancel, saving, error }: 
               <option value="individual">Individual Skilled Worker / Mason</option>
               <option value="business">Subcontractor Firm / Labor Gang</option>
             </select>
+          </div>
+
+          <div>
+            <label className={labelClass}>Directory Role *</label>
+            <select
+              value={form.party_type ?? 'contractor'}
+              onChange={(e) =>
+                updateField('party_type', e.target.value as 'contractor' | 'supplier' | 'both')
+              }
+              className={inputClass}
+            >
+              <option value="contractor">Labor Contractor / Subcontractor</option>
+              <option value="supplier">Material Supplier / Dealer</option>
+              <option value="both">Both Contractor & Material Supplier</option>
+            </select>
+          </div>
+
+          <div>
+            <label className={labelClass}>GSTIN (Optional)</label>
+            <input
+              type="text"
+              value={form.gstin ?? ''}
+              onChange={(e) => updateField('gstin', e.target.value.toUpperCase() || null)}
+              placeholder="e.g. 18AABCU9603R1ZM"
+              className={`${inputClass} font-mono`}
+            />
           </div>
 
           <div>

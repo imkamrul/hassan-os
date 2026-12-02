@@ -92,7 +92,35 @@ export interface Contractor {
 
   is_active: boolean
   notes: string | null
+
+  party_type?: 'contractor' | 'supplier' | 'both'
+  gstin?: string | null
+  rating_avg?: number
+  rating_count?: number
 }
+
+export interface ContractorRating {
+  id: string
+  created_at: string
+  user_id: string
+  contractor_id: string
+  project_id: string | null
+  quality_score: number
+  timeliness_score: number
+  safety_score: number
+  overall_score: number
+  review_notes: string | null
+  project?: {
+    id: string
+    name: string
+    project_code: string
+  } | null
+}
+
+export type ContractorRatingInsert = Omit<
+  ContractorRating,
+  'id' | 'created_at' | 'user_id' | 'overall_score' | 'project'
+>
 
 export type ContractorInsert = Omit<Contractor, 'id' | 'created_at' | 'updated_at' | 'user_id'>
 export type ContractorUpdate = Partial<ContractorInsert>

@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type { FollowUp, FollowUpInsert, FollowUpUpdate } from '../types/followUp'
 import type { PostgrestError } from '@supabase/supabase-js'
+import { escapePostgrestSearch } from '../lib/postgrest'
 
 export interface ServiceResult<T> {
   data: T | null
@@ -70,8 +71,11 @@ export async function fetchFollowUps(filters?: {
   }
 
   if (filters?.search) {
-    const s = `%${filters.search}%`
-    query = query.or(`title.ilike.${s},notes.ilike.${s}`)
+    const clean = escapePostgrestSearch(filters.search)
+    if (clean) {
+      const s = `%${clean}%`
+      query = query.or(`title.ilike.${s},notes.ilike.${s}`)
+    }
   }
 
   const { data, error } = await query

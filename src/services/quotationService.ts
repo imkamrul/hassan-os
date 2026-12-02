@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type { Quotation, QuotationInsert, QuotationUpdate, QuotationItem, QuotationItemInsert } from '../types/quotation'
 import type { PostgrestError } from '@supabase/supabase-js'
+import { escapePostgrestSearch } from '../lib/postgrest'
 
 export interface ServiceResult<T> {
   data: T | null
@@ -65,8 +66,11 @@ export async function fetchQuotations(filters?: {
     query = query.eq('project_id', filters.projectId)
   }
   if (filters?.search && filters.search.trim()) {
-    const term = `%${filters.search.trim()}%`
-    query = query.or(`title.ilike.${term},quotation_number.ilike.${term}`)
+    const clean = escapePostgrestSearch(filters.search)
+    if (clean) {
+      const term = `%${clean}%`
+      query = query.or(`title.ilike.${term},quotation_number.ilike.${term}`)
+    }
   }
 
   const { data, error } = await query
